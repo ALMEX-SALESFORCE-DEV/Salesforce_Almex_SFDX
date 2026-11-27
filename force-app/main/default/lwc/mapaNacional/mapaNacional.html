@@ -123,6 +123,17 @@
                 </select>
             </div>
 
+            <div class="period-filter operation-filter">
+                <label for="commercial-operation">Operación comercial</label>
+                <select id="commercial-operation" name="commercialOperationFilter" class="product-select"
+                    onchange={handleCommercialOperationChange}
+                    title="Filtra el mapa, los indicadores, el resumen, el desglose y la tendencia. El histórico conserva las propuestas.">
+                    <option value="ALL">Todos</option>
+                    <option value="Contrato">Contrato</option>
+                    <option value="Spot">Spot</option>
+                </select>
+            </div>
+
             <div class="period-filter">
                 <label for="period-year">Año</label>
                 <select id="period-year" name="periodFilterYear" class="product-select period-select" onchange={handlePeriodChange}
@@ -154,6 +165,8 @@
 
 
             <div class="filter-summary" aria-live="polite">
+                <strong>{commercialOperationLabel}</strong>
+                <span>·</span>
                 <span>Vista {consumptionPeriodLabel} ·</span>
                 <span>Visualizando precios en</span>
                 <strong>{currentPriceUnitLabel}</strong>
