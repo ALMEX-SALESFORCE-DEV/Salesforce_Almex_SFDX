@@ -247,6 +247,139 @@ private class ALMEX_AgendaDataControllerTest {
         System.assertEquals(1, assignedBranches.size());
     }
 
+    @IsTest
+    static void requiresProspectStateAndCityAndAcceptsUSLocation() {
+        for (List<String> location : new List<List<String>>{
+            new List<String>{null, 'Houston'},
+            new List<String>{'Texas', null},
+            new List<String>{' ', ' '}
+        }) {
+            Boolean rejected = false;
+            try {
+                ALMEX_AgendaDataController.createActivity(
+                    'Ubicación incompleta', 'Visita', Date.today(), location[0], location[1],
+                    null, null, false, null, false, null, 'Prospecto sin ubicación', null
+                );
+            } catch (AuraHandledException expected) {
+                rejected = true;
+            }
+            System.assertEquals(true, rejected, 'La ubicación del prospecto es obligatoria.');
+        }
+        Test.startTest();
+        Id activityId = ALMEX_AgendaDataController.createActivity(
+            'Prospecto en Estados Unidos', 'Visita', Date.today(), 'Texas', 'Houston',
+            null, null, false, null, false, null, 'Prospecto en Houston', null
+        );
+        ALMEX_AgendaDataController.VisitLogResponse log = ALMEX_AgendaDataController.getCurrentUserVisitLog();
+        Test.stopTest();
+        System.assertEquals('Texas', log.prospects[0].state);
+        System.assertEquals('Houston', log.prospects[0].city);
+        System.assertEquals(activityId, log.prospects[0].activities[0].activityId);
+    }
+
+    @IsTest
+    static void visitLogGroupsExistingAndManualProspectsByLocation() {
+        Lead prospect = [SELECT Id, Name FROM Lead WHERE Company = 'ALMEX Test' LIMIT 1];
+
+        Test.startTest();
+        Id existingActivityId = ALMEX_AgendaDataController.createActivity(
+            'Visita al prospecto registrado', 'Visita', Date.today(),
+            'JA', 'Guadalajara', prospect.Id, null, false, 'Primer contacto',
+            false, null, null, null
+        );
+        Id manualActivityId = ALMEX_AgendaDataController.createActivity(
+            'Segunda visita al mismo prospecto', 'Visita', Date.today(),
+            'Jalisco', 'Guadalajara', null, null, false, 'Seguimiento',
+            false, null, prospect.Name, null
+        );
+        Id otherLocationId = ALMEX_AgendaDataController.createActivity(
+            'Visita al prospecto en Sonora', 'Visita', Date.today(),
+            'SO', 'Navojoa', null, null, false, 'Otra ubicación',
+            false, null, prospect.Name, null
+        );
+        ALMEX_AgendaDataController.VisitLogResponse visitLog =
+            ALMEX_AgendaDataController.getCurrentUserVisitLog();
+        Test.stopTest();
+
+        System.assertEquals(1, visitLog.branches.size());
+        System.assertEquals(0, visitLog.branches[0].activities.size());
+        System.assertEquals(2, visitLog.prospects.size());
+        Set<Id> receivedIds = new Set<Id>();
+        Map<String, Integer> countByState = new Map<String, Integer>();
+        for (ALMEX_AgendaDataController.VisitProspect item : visitLog.prospects) {
+            System.assertEquals(prospect.Name, item.prospectName);
+            System.assert(item.prospectKey.startsWith('prospect-'));
+            countByState.put(item.state, item.activities.size());
+            for (ALMEX_AgendaDataController.VisitActivity activity : item.activities) {
+                receivedIds.add(activity.activityId);
+                System.assertEquals('Programada', activity.status);
+                System.assertEquals(false, activity.countsTowardFrequency);
+            }
+        }
+        System.assertEquals(2, countByState.get('Jalisco'));
+        System.assertEquals(1, countByState.get('Sonora'));
+        System.assertEquals(new Set<Id>{existingActivityId, manualActivityId, otherLocationId}, receivedIds);
+    }
+
+    @IsTest
+    static void visitLogIncludesProspectsWhenThereAreNoAssignedBranches() {
+        // Solo elimina la sucursal de la fábrica aislada de esta prueba.
+        delete as system [SELECT Id FROM Sucursal__c WHERE Name = 'Sucursal Prueba Agenda'];
+        Actividad_de_Agenda__c activity = buildActivity(
+            'Prospecto sin sucursales asignadas', Date.today(), null, 'Prospecto independiente'
+        );
+        activity.Tipo_de_actividad__c = 'Reunión Teams';
+        insert activity;
+
+        Test.startTest();
+        ALMEX_AgendaDataController.VisitLogResponse visitLog =
+            ALMEX_AgendaDataController.getCurrentUserVisitLog();
+        Test.stopTest();
+
+        System.assertEquals(0, visitLog.branches.size());
+        System.assertEquals(1, visitLog.prospects.size());
+        System.assertEquals('Jalisco', visitLog.prospects[0].state);
+        System.assertEquals(activity.Id, visitLog.prospects[0].activities[0].activityId);
+        System.assertEquals('Reunión Teams', visitLog.prospects[0].activities[0].activityType);
+        System.assertEquals(false, visitLog.prospects[0].activities[0].countsTowardFrequency);
+    }
+
+    @IsTest
+    static void visitLogExcludesOtherExecutivesClosedStatusesAndOtherYears() {
+        Actividad_de_Agenda__c scheduled = buildActivity('Programada propia', Date.today(), null, 'Prospecto propio');
+        Actividad_de_Agenda__c completed = buildActivity('Completada propia', Date.today(), null, 'Prospecto propio');
+        completed.Estatus__c = 'Completada';
+        Actividad_de_Agenda__c otherExecutive = buildActivity('Otro ejecutivo', Date.today(), null, 'Prospecto ajeno');
+        otherExecutive.Ejecutivo__c = 'Ejecutivo ajeno a la sesión';
+        Actividad_de_Agenda__c cancelled = buildActivity('Cancelada', Date.today(), null, 'Prospecto cancelado');
+        cancelled.Estatus__c = 'Cancelada';
+        Actividad_de_Agenda__c rescheduled = buildActivity('Histórico', Date.today(), null, 'Prospecto reagendado');
+        rescheduled.Estatus__c = 'Reagendada';
+        insert new List<Actividad_de_Agenda__c>{
+            scheduled, completed, otherExecutive, cancelled, rescheduled,
+            buildActivity('Año anterior', Date.newInstance(Date.today().year() - 1, 12, 31), null, 'Prospecto anterior'),
+            buildActivity('Año siguiente', Date.newInstance(Date.today().year() + 1, 1, 1), null, 'Prospecto futuro'),
+            buildActivity('Sin prospecto ni sucursal', Date.today(), null, null)
+        };
+
+        Test.startTest();
+        ALMEX_AgendaDataController.VisitLogResponse visitLog =
+            ALMEX_AgendaDataController.getCurrentUserVisitLog();
+        Test.stopTest();
+
+        System.assertEquals(1, visitLog.prospects.size());
+        System.assertEquals('Prospecto propio', visitLog.prospects[0].prospectName);
+        System.assertEquals(2, visitLog.prospects[0].activities.size());
+        Set<Id> receivedIds = new Set<Id>();
+        for (ALMEX_AgendaDataController.VisitActivity item : visitLog.prospects[0].activities) {
+            receivedIds.add(item.activityId);
+            // Aunque un dato histórico tenga el flag activo, un prospecto
+            // nunca se transforma en cumplimiento de una sucursal.
+            System.assertEquals(false, item.countsTowardFrequency);
+        }
+        System.assertEquals(new Set<Id>{scheduled.Id, completed.Id}, receivedIds);
+    }
+
     /**
      * Verifica los 16 campos personalizados contra las respuestas reales del
      * controlador. La edición y la reprogramación deben conservar el cliente,
@@ -684,6 +817,22 @@ private class ALMEX_AgendaDataControllerTest {
         System.assertEquals(false, ALMEX_AgendaDataController.hasManagementAccess(new User()));
         System.assertEquals(false, ALMEX_AgendaDataController.hasManagementAccess(
             new User(Profile = new Profile(PermissionsModifyAllData = false))));
+    }
+
+    @IsTest
+    static void currentUserAlwaysMatchesTheEffectiveSession() {
+        User firstSeller = createBranchAccessTestUser(false, 'ident01');
+        User secondSeller = createBranchAccessTestUser(false, 'ident02');
+        insert new List<User>{firstSeller, secondSeller};
+        Test.startTest();
+        for (User seller : new List<User>{firstSeller, secondSeller}) {
+            System.runAs(seller) {
+                User actual = ALMEX_AgendaDataController.getCurrentUser();
+                System.assertEquals(UserInfo.getUserId(), actual.Id);
+                System.assertEquals(UserInfo.getName(), actual.Name);
+            }
+        }
+        Test.stopTest();
     }
 
     @IsTest
