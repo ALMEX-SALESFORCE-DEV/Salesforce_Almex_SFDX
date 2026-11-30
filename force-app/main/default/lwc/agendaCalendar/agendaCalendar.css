@@ -388,10 +388,10 @@
 
 .activity-modal {
     position: fixed;
-    top: 50%;
-    left: 50%;
-    width: min(820px, calc(100vw - 32px));
-    max-height: calc(100vh - 48px);
+    top: var(--agenda-modal-center-y, 50%);
+    left: var(--agenda-modal-center-x, 50%);
+    width: min(820px, calc(var(--agenda-modal-viewport-width, 100vw) - 32px));
+    max-height: calc(var(--agenda-modal-viewport-height, 100vh) - 48px);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -404,6 +404,7 @@
 
 .activity-modal-header {
     min-height: 68px;
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -523,11 +524,13 @@
 
 .activity-form,
 .activity-action-form {
+    min-height: 0;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px;
     padding: 24px;
     overflow-y: auto;
+    overscroll-behavior-y: contain;
 }
 
 .activity-field {
@@ -1497,8 +1500,11 @@
 
    @media (max-width: 760px) {
     .activity-modal {
-        width: calc(100vw - 16px);
-        max-height: calc(100dvh - 16px);
+        width: calc(var(--agenda-modal-viewport-width, 100vw) - 24px);
+        max-height: min(
+            calc(var(--agenda-modal-viewport-height, 100dvh) * 0.86),
+            calc(var(--agenda-modal-viewport-height, 100dvh) - 48px)
+        );
     }
 
     .activity-modal-header {

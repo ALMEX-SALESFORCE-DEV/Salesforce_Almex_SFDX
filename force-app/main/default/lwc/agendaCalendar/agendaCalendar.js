@@ -41,6 +41,7 @@ export default class AgendaCalendar extends LightningElement {
     calendar;
     calendarResizeObserver;
     calendarResizeFrame;
+    activityModalViewportListeners;
     libraryLoaded = false;
     currentMonthDate = '';
 
@@ -619,6 +620,7 @@ export default class AgendaCalendar extends LightningElement {
     }
 
     async renderedCallback() {
+        this.syncActivityModalViewport();
         // Los textarea nativos usan la propiedad .value, también durante el dictado.
         this.syncNotesInputValue();
         if (this.showBranchResults && this.activeBranchIndex >= 0) {
@@ -1093,7 +1095,55 @@ export default class AgendaCalendar extends LightningElement {
         this.isActivityModalOpen = true;
     }
 
+    syncActivityModalViewport() {
+        if (!this.template.querySelector('.activity-modal')) {
+            this.stopActivityModalViewportTracking();
+            return;
+        }
+
+        if (!this.activityModalViewportListeners) {
+            const viewport = window.visualViewport;
+            const handler = () => this.updateActivityModalViewport();
+            window.addEventListener('resize', handler);
+            viewport?.addEventListener('resize', handler);
+            viewport?.addEventListener('scroll', handler);
+            this.activityModalViewportListeners = { viewport, handler };
+        }
+
+        this.updateActivityModalViewport();
+    }
+
+    updateActivityModalViewport() {
+        const modal = this.template.querySelector('.activity-modal');
+        if (!modal) {
+            return;
+        }
+
+        // El teclado y el zoom pueden reducir/desplazar la ventana visible sin
+        // cambiar el viewport de layout. No movemos el scroll del calendario.
+        const viewport = window.visualViewport;
+        const height = viewport?.height || window.innerHeight;
+        const width = viewport?.width || window.innerWidth;
+        const top = viewport?.offsetTop || 0;
+        const left = viewport?.offsetLeft || 0;
+        modal.style.setProperty('--agenda-modal-viewport-height', `${height}px`);
+        modal.style.setProperty('--agenda-modal-viewport-width', `${width}px`);
+        modal.style.setProperty('--agenda-modal-center-y', `${top + height / 2}px`);
+        modal.style.setProperty('--agenda-modal-center-x', `${left + width / 2}px`);
+    }
+
+    stopActivityModalViewportTracking() {
+        const listeners = this.activityModalViewportListeners;
+        if (listeners) {
+            window.removeEventListener('resize', listeners.handler);
+            listeners.viewport?.removeEventListener('resize', listeners.handler);
+            listeners.viewport?.removeEventListener('scroll', listeners.handler);
+            this.activityModalViewportListeners = undefined;
+        }
+    }
+
     closeActivityModal() {
+        this.stopActivityModalViewportTracking();
         this.disposeNotesSpeechRecognition();
 
         this.isActivityModalOpen = false;
@@ -3497,6 +3547,7 @@ isDictatingTarget(target) {
     }
 
     disconnectedCallback() {
+        this.stopActivityModalViewportTracking();
         this.calendarResizeObserver?.disconnect();
         this.calendarResizeObserver = undefined;
         if (this.calendarResizeFrame != null) {
