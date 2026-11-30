@@ -19,15 +19,15 @@ function exported(records) {
     return { bytes, xml, sheet: XLSX.read(bytes, { type: 'array' }).Sheets.Actividades };
 }
 describe('Excel de Desglose de actividades', () => {
-    it('exporta solo las 11 columnas autorizadas y el título sobre los encabezados', () => {
+    it('exporta solo las 10 columnas autorizadas y el título sobre los encabezados', () => {
         const { sheet, xml } = exported([activity()]);
         expect(sheet.A2.v).toBe('Actividades de Agenda');
-        expect(ACTIVITY_EXCEL_COLUMNS).toHaveLength(11);
+        expect(ACTIVITY_EXCEL_COLUMNS).toHaveLength(10);
         expect(XLSX.utils.sheet_to_json(sheet, { header: 1, range: 3 })[0])
             .toEqual(ACTIVITY_EXCEL_COLUMNS.map(([label]) => label));
-        expect(sheet.F4.v).toBe('Cliente / Prospecto');
+        expect(sheet.E4.v).toBe('Cliente / Prospecto');
         expect(ACTIVITY_EXCEL_COLUMNS.map(([label]) => label)).toEqual([
-            'Fecha', 'Ejecutivo', 'Título', 'Tipo de actividad', 'Relación',
+            'Fecha', 'Ejecutivo', 'Título', 'Tipo de actividad',
             'Cliente / Prospecto', 'Sucursal', 'Estado', 'Estatus', 'Seguimiento', 'Notas'
         ]);
         expect(xml('xl/worksheets/sheet1.xml')).not.toMatch(/Fuente:|registros vigentes|Sin filtros/);
@@ -36,21 +36,22 @@ describe('Excel de Desglose de actividades', () => {
         const { sheet } = exported([activity(), activity({ followUp: false, partyType: 'Prospecto', branchName: '', originalActivity: 'ACT-000000' })]);
         expect(sheet.A5.t).toBe('n');
         expect(sheet.A5.w).toBe('30/11/2026');
-        expect(sheet.H5.v).toBe('Nuevo León');
-        expect(sheet.J5.v).toBe('Sí');
-        expect(sheet.J6.v).toBe('No');
-        expect(sheet.G6.v).toBe('');
-        expect(sheet['!ref']).toBe('A1:K6');
+        expect(sheet.G5.v).toBe('Nuevo León');
+        expect(sheet.I5.v).toBe('Sí');
+        expect(sheet.I6.v).toBe('No');
+        expect(sheet.F6.v).toBe('');
+        expect(sheet['!ref']).toBe('A1:J6');
     });
-    it('excluye folio, ciudad, justificación y actividad original aunque tengan datos', () => {
+    it('excluye folio, relación, ciudad, justificación y actividad original aunque tengan datos', () => {
         const { sheet, xml } = exported([activity({
             folio: 'FOLIO_NO_EXPORTAR', city: 'CIUDAD_NO_EXPORTAR',
-            justification: 'JUSTIFICACION_NO_EXPORTAR', originalActivity: 'ORIGINAL_NO_EXPORTAR'
+            justification: 'JUSTIFICACION_NO_EXPORTAR', originalActivity: 'ORIGINAL_NO_EXPORTAR',
+            partyType: 'RELACION_NO_EXPORTAR'
         })]);
         const values = XLSX.utils.sheet_to_json(sheet, { header: 1 }).flat();
         expect(values).not.toEqual(expect.arrayContaining([
             'FOLIO_NO_EXPORTAR', 'CIUDAD_NO_EXPORTAR',
-            'JUSTIFICACION_NO_EXPORTAR', 'ORIGINAL_NO_EXPORTAR'
+            'JUSTIFICACION_NO_EXPORTAR', 'ORIGINAL_NO_EXPORTAR', 'RELACION_NO_EXPORTAR'
         ]));
         expect(xml('xl/worksheets/sheet1.xml')).not.toContain('NO_EXPORTAR');
     });
@@ -59,11 +60,11 @@ describe('Excel de Desglose de actividades', () => {
         const sheetXml = xml('xl/worksheets/sheet1.xml');
         expect(sheetXml).toContain('showGridLines="0"');
         expect(sheetXml).toContain('xSplit="2" ySplit="4"');
-        expect(sheetXml).toContain('<autoFilter ref="A4:K8"');
+        expect(sheetXml).toContain('<autoFilter ref="A4:J8"');
         expect(sheetXml).toMatch(/r="A4"[^>]*s="5"/);
         expect(sheetXml).toMatch(/r="B5"[^>]*s="1"/);
         expect(sheetXml).toMatch(/r="B6"[^>]*s="2"/);
-        [7, 8, 9, 10].forEach((style, i) => expect(sheetXml).toMatch(new RegExp(`r="I${i + 5}"[^>]*s="${style}"`)));
+        [7, 8, 9, 10].forEach((style, i) => expect(sheetXml).toMatch(new RegExp(`r="H${i + 5}"[^>]*s="${style}"`)));
         expect(xml('xl/styles.xml')).toContain('FF174A73');
         expect(xml('xl/styles.xml')).toContain('wrapText="1"');
     });
@@ -72,7 +73,7 @@ describe('Excel de Desglose de actividades', () => {
         expect(sheet.C5.t).toBe('s');
         expect(sheet.C5.v).toBe('=1+1');
         expect(sheet.C5.f).toBeUndefined();
-        expect(sheet.K5.v).toBe('A < B & C > D\n+texto @correo');
+        expect(sheet.J5.v).toBe('A < B & C > D\n+texto @correo');
         expect(xml('xl/worksheets/sheet1.xml')).not.toContain('<f>');
     });
     it('admite un conjunto vacío sin crear datos ficticios', () => {

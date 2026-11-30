@@ -5,7 +5,6 @@ export const ACTIVITY_EXCEL_COLUMNS = [
     ['Ejecutivo', 'ejecutivo', 30],
     ['Título', 'title', 38],
     ['Tipo de actividad', 'activityType', 24],
-    ['Relación', 'partyType', 16],
     ['Cliente / Prospecto', 'partyName', 42],
     ['Sucursal', 'branchName', 42],
     ['Estado', 'state', 24],
