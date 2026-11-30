@@ -2,7 +2,6 @@
 // compartido ni añadir otra librería a los demás proyectos.
 export const ACTIVITY_EXCEL_COLUMNS = [
     ['Fecha', 'date', 14],
-    ['Folio actividad', 'folio', 20],
     ['Ejecutivo', 'ejecutivo', 30],
     ['Título', 'title', 38],
     ['Tipo de actividad', 'activityType', 24],
@@ -10,12 +9,9 @@ export const ACTIVITY_EXCEL_COLUMNS = [
     ['Cliente / Prospecto', 'partyName', 42],
     ['Sucursal', 'branchName', 42],
     ['Estado', 'state', 24],
-    ['Ciudad', 'city', 28],
     ['Estatus', 'status', 19],
     ['Seguimiento', 'followUp', 18],
-    ['Notas', 'notes', 70],
-    ['Justificación', 'justification', 65],
-    ['Actividad original', 'originalActivity', 23]
+    ['Notas', 'notes', 70]
 ];
 
 const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -85,7 +81,11 @@ export function buildActivityExcel(XLSX, activities) {
         return { hpt: Math.min(400, Math.max(32, lines * 14 + 10)) };
     })];
     const lastRow = activities.length + 4;
-    worksheet['!autofilter'] = { ref: `A4:O${lastRow}` };
+    const lastColumn = XLSX.utils.encode_col(ACTIVITY_EXCEL_COLUMNS.length - 1);
+    const statusColumn = XLSX.utils.encode_col(
+        ACTIVITY_EXCEL_COLUMNS.findIndex(([, field]) => field === 'status')
+    );
+    worksheet['!autofilter'] = { ref: `A4:${lastColumn}${lastRow}` };
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Actividades');
     const bytes = XLSX.write(workbook, { type: 'array', bookType: 'xlsx', cellStyles: true });
@@ -104,7 +104,7 @@ export function buildActivityExcel(XLSX, activities) {
         if (row > 4) {
             const band = (row - 5) % 2;
             style = column === 'A' ? 3 + band : 1 + band;
-            if (column === 'K') style = statusStyles[activities[row - 5]?.status] || style;
+            if (column === statusColumn) style = statusStyles[activities[row - 5]?.status] || style;
         }
         return `<c${attributes.replace(/\s+s="\d+"/g, '')} s="${style}">`;
     });
