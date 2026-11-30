@@ -961,6 +961,102 @@ private class ALMEX_AgendaDataControllerTest {
     }
 
     @IsTest
+    static void kamCanSelectAccountAndAllItsBranchesAndCreateActivities() {
+        Id otherOwnerId = UserInfo.getUserId();
+        User kam = createBranchAccessTestUser(false, 'kamtest');
+        insert kam;
+        Account client = new Account(
+            Name = 'Cliente compartido por KAM', OwnerId = otherOwnerId, KAM__c = kam.Id
+        );
+        List<Sucursal__c> branches;
+        System.runAs(new User(Id = otherOwnerId)) {
+            insert as system client;
+            // Reproduce el acceso de lectura que Salesforce ya comparte con
+            // los KAM en QA. No modifica reglas ni permisos de la organización.
+            insert as system new AccountShare(
+                AccountId = client.Id, UserOrGroupId = kam.Id,
+                AccountAccessLevel = 'Read', OpportunityAccessLevel = 'None',
+                CaseAccessLevel = 'None', RowCause = Schema.AccountShare.RowCause.Manual
+            );
+            branches = new List<Sucursal__c>{
+                new Sucursal__c(Name = 'KAM sucursal norte', Cuenta__c = client.Id),
+                new Sucursal__c(Name = 'KAM sucursal sur', Cuenta__c = client.Id)
+            };
+            insert as system branches;
+        }
+        System.runAs(kam) {
+            System.assertNotEquals(kam.Id,
+                [SELECT OwnerId FROM Sucursal__c WHERE Id = :branches[0].Id].OwnerId);
+
+            Test.startTest();
+            List<Account> clients = ALMEX_AgendaDataController.searchActivityClients('Cliente compartido por KAM');
+            List<Sucursal__c> available = ALMEX_AgendaDataController.getActivityClientBranches(client.Id);
+            List<Sucursal__c> allAvailable = ALMEX_AgendaDataController.getCurrentUserBranches();
+            Id branchActivity = ALMEX_AgendaDataController.createActivity(
+                'Visita del KAM', 'Visita', Date.today(), null, null, null,
+                branches[0].Id, false, 'Revisión de cuenta.', true, null, null, client.Id
+            );
+            Id clientActivity = ALMEX_AgendaDataController.createActivity(
+                'Reunión del KAM sin sucursal', 'Reunión Teams', Date.today(), null, null,
+                null, null, false, null, false, null, null, client.Id
+            );
+            Test.stopTest();
+
+            System.assertEquals(1, clients.size());
+            System.assertEquals(client.Id, clients[0].Id);
+            System.assertEquals(2, available.size(), 'El KAM debe ver ambas sucursales del cliente.');
+            System.assertEquals(2, allAvailable.size(), 'No debe incluir sucursales de cuentas ajenas al KAM.');
+            Map<Id, Actividad_de_Agenda__c> created = new Map<Id, Actividad_de_Agenda__c>([
+                SELECT Cliente__c, Sucursal__c, OwnerId, Ejecutivo__c
+                FROM Actividad_de_Agenda__c WHERE Id IN :new Set<Id>{branchActivity, clientActivity}
+            ]);
+            System.assertEquals(client.Id, created.get(branchActivity).Cliente__c);
+            System.assertEquals(branches[0].Id, created.get(branchActivity).Sucursal__c);
+            System.assertEquals(null, created.get(clientActivity).Sucursal__c);
+            System.assertEquals(kam.Id, created.get(branchActivity).OwnerId);
+            System.assertEquals(UserInfo.getName(), created.get(branchActivity).Ejecutivo__c);
+            System.assertEquals(otherOwnerId, [SELECT OwnerId FROM Account WHERE Id = :client.Id].OwnerId,
+                'El acceso por KAM no debe reasignar la cuenta.');
+        }
+    }
+
+    @IsTest
+    static void kamScopeIsRemovedWhenReassignedAndDoesNotDuplicateOwners() {
+        Id otherOwnerId = UserInfo.getUserId();
+        User kam = createBranchAccessTestUser(false, 'kamrev');
+        insert kam;
+        Account client = new Account(Name = 'Cliente KAM temporal', OwnerId = otherOwnerId, KAM__c = kam.Id);
+        Account ownClient = new Account(Name = 'Cliente KAM y propietario', OwnerId = kam.Id, KAM__c = kam.Id);
+        System.runAs(new User(Id = otherOwnerId)) {
+            insert as system new List<Account>{client, ownClient};
+            insert as system new AccountShare(
+                AccountId = client.Id, UserOrGroupId = kam.Id,
+                AccountAccessLevel = 'Edit', OpportunityAccessLevel = 'None',
+                CaseAccessLevel = 'None', RowCause = Schema.AccountShare.RowCause.Manual
+            );
+            Sucursal__c branch = new Sucursal__c(Name = 'Sucursal KAM temporal', Cuenta__c = client.Id);
+            insert as system branch;
+        }
+        System.runAs(kam) {
+            Test.startTest();
+            System.assertEquals(1, ALMEX_AgendaDataController.searchActivityClients('Cliente KAM y propietario').size());
+            System.assertEquals(1, ALMEX_AgendaDataController.getActivityClientBranches(client.Id).size());
+            client.KAM__c = otherOwnerId;
+            update as system client;
+            System.assertEquals(0, ALMEX_AgendaDataController.searchActivityClients('Cliente KAM temporal').size());
+            System.assertEquals(0, ALMEX_AgendaDataController.getCurrentUserBranches().size());
+            Boolean denied = false;
+            try {
+                ALMEX_AgendaDataController.getActivityClientBranches(client.Id);
+            } catch (AuraHandledException expected) {
+                denied = true;
+            }
+            System.assertEquals(true, denied, 'Un KAM anterior ya no puede seleccionar la cuenta.');
+            Test.stopTest();
+        }
+    }
+
+    @IsTest
     static void createsClientOnlyActivityAndPreservesClientWhenRescheduled() {
         Account client = new Account(Name = 'Cliente sin sucursales Agenda', OwnerId = UserInfo.getUserId());
         insert as system client;

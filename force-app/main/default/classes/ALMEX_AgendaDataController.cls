@@ -1343,8 +1343,8 @@ public with sharing class ALMEX_AgendaDataController {
             ]) {
                 assignedClientIds.add(branch.Cuenta__c);
             }
-            // Incluye cuentas propias sin sucursales y cuentas con sucursales asignadas.
-            conditions.add('(OwnerId = :ownerId OR Id IN :assignedClientIds)');
+            // Incluye cuentas propias, asignadas como KAM y con sucursales propias.
+            conditions.add('(OwnerId = :ownerId OR KAM__c = :ownerId OR Id IN :assignedClientIds)');
             binds.put('ownerId', ownerId);
             binds.put('assignedClientIds', assignedClientIds);
         }
@@ -1382,7 +1382,7 @@ public with sharing class ALMEX_AgendaDataController {
         Map<String, Object> queryBinds = new Map<String, Object>();
 
         if (!canSelectAnyBranch) {
-            conditions.add('OwnerId = :ownerId');
+            conditions.add('(OwnerId = :ownerId OR Cuenta__r.KAM__c = :ownerId)');
             queryBinds.put('ownerId', currentUser.Id);
         }
 
