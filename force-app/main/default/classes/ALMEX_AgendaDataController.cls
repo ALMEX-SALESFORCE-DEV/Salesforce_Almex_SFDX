@@ -198,12 +198,8 @@ public with sharing class ALMEX_AgendaDataController {
             } else if (!String.isBlank(activityRecord.Prospecto__c)) {
                 // Prospecto__c guarda un nombre (también admite captura manual).
                 // Se agrupa por nombre y ubicación para no mezclar estados.
-                String prospectKey = JSON.serialize(new List<String>{
-                    activityRecord.Prospecto__c.trim().toLowerCase(),
-                    normalizeMexicanState(activityRecord.Estado__c),
-                    String.isBlank(activityRecord.Ciudad__c) ? null :
-                        activityRecord.Ciudad__c.trim().toLowerCase()
-                });
+                String prospectKey = prospectIdentity(activityRecord.Prospecto__c,
+                    activityRecord.Estado__c, activityRecord.Ciudad__c);
                 if (!prospectsByLocation.containsKey(prospectKey)) {
                     VisitProspect prospect = new VisitProspect(activityRecord);
                     prospectsByLocation.put(prospectKey, prospect);
@@ -274,7 +270,8 @@ public with sharing class ALMEX_AgendaDataController {
         @AuraEnabled public List<VisitActivity> activities { get; set; }
 
         public VisitProspect(Actividad_de_Agenda__c activityRecord) {
-            prospectKey = 'prospect-' + activityRecord.Id;
+            prospectKey = 'prospect-' + prospectIdentity(activityRecord.Prospecto__c,
+                activityRecord.Estado__c, activityRecord.Ciudad__c);
             prospectName = activityRecord.Prospecto__c.trim();
             state = normalizeMexicanState(activityRecord.Estado__c);
             city = activityRecord.Ciudad__c;
@@ -1278,6 +1275,87 @@ public with sharing class ALMEX_AgendaDataController {
         String searchTerm
     ) {
         return searchProspects(searchTerm, UserInfo.getUserId());
+    }
+
+    // Sin caché de cliente: una captura manual recién guardada debe aparecer
+    // al volver a abrir el formulario, sin tener que recargar Salesforce.
+    @AuraEnabled
+    public static List<ActivityProspectSuggestion> searchActivityProspects(String searchTerm) {
+        String search = String.isBlank(searchTerm) ? '' :
+            searchTerm.trim().replace('%', '').replace('_', '');
+        List<ActivityProspectSuggestion> suggestions = new List<ActivityProspectSuggestion>();
+        if (search.length() < 2) return suggestions;
+
+        Id currentUserId = UserInfo.getUserId();
+        List<String> conditions = new List<String>{
+            'OwnerId = :userId', 'Ejecutivo__c = :executive',
+            'Cliente__c = null', 'Sucursal__c = null', 'Prospecto__c != null'
+        };
+        Map<String, Object> binds = new Map<String, Object>{
+            'userId' => currentUserId, 'executive' => UserInfo.getName()
+        };
+        List<String> tokens = search.split('\\s+');
+        for (Integer index = 0; index < Math.min(tokens.size(), 6); index++) {
+            String key = 'historyToken' + index;
+            conditions.add('Prospecto__c LIKE :' + key);
+            binds.put(key, '%' + tokens[index] + '%');
+        }
+        // Incluye años anteriores. Agrupar en servidor evita leer todas las
+        // actividades de un prospecto con muchas visitas repetidas.
+        Set<String> seen = new Set<String>();
+        for (SObject record : Database.queryWithBinds(
+            'SELECT Prospecto__c, Estado__c, Ciudad__c, MAX(Fecha__c) lastVisit ' +
+            'FROM Actividad_de_Agenda__c WHERE ' + String.join(conditions, ' AND ') +
+            ' GROUP BY Prospecto__c, Estado__c, Ciudad__c ' +
+            'ORDER BY MAX(Fecha__c) DESC NULLS LAST LIMIT 50', binds, AccessLevel.USER_MODE
+        )) {
+            AggregateResult history = (AggregateResult) record;
+            String name = (String) history.get('Prospecto__c');
+            if (String.isBlank(name)) continue;
+            String state = normalizeMexicanState((String) history.get('Estado__c'));
+            String city = (String) history.get('Ciudad__c');
+            String identity = prospectIdentity(name, state, city);
+            if (!seen.add(identity)) continue;
+            ActivityProspectSuggestion suggestion = new ActivityProspectSuggestion();
+            suggestion.key = 'manual-' + identity;
+            suggestion.name = name.trim().replaceAll('\\s+', ' ');
+            suggestion.state = state;
+            suggestion.city = city;
+            suggestion.isHistorical = true;
+            suggestions.add(suggestion);
+            if (suggestions.size() == 8) break;
+        }
+        // Conservar también los Leads propios; nunca se envía un Id ficticio
+        // de historial al parámetro prospectId de createActivity.
+        for (Lead lead : searchProspects(search, currentUserId)) {
+            if (suggestions.size() == 8) break;
+            ActivityProspectSuggestion suggestion = new ActivityProspectSuggestion();
+            suggestion.key = String.valueOf(lead.Id);
+            suggestion.leadId = lead.Id;
+            suggestion.name = lead.Name;
+            suggestion.company = lead.Company;
+            suggestion.isHistorical = false;
+            suggestions.add(suggestion);
+        }
+        return suggestions;
+    }
+
+    public class ActivityProspectSuggestion {
+        @AuraEnabled public String key { get; set; }
+        @AuraEnabled public Id leadId { get; set; }
+        @AuraEnabled public String name { get; set; }
+        @AuraEnabled public String company { get; set; }
+        @AuraEnabled public String state { get; set; }
+        @AuraEnabled public String city { get; set; }
+        @AuraEnabled public Boolean isHistorical { get; set; }
+    }
+
+    private static String prospectIdentity(String name, String state, String city) {
+        List<String> identity = new List<String>();
+        for (String value : new List<String>{name, normalizeMexicanState(state), city}) {
+            identity.add(String.isBlank(value) ? '' : value.trim().replaceAll('\\s+', ' ').toLowerCase());
+        }
+        return EncodingUtil.convertToHex(Crypto.generateDigest('SHA-256', Blob.valueOf(JSON.serialize(identity))));
     }
 
     @AuraEnabled(cacheable=true)

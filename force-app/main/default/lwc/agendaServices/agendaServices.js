@@ -11,7 +11,7 @@ import getAlmexSupplyAgreementsApex from '@salesforce/apex/ALMEX_AgendaDataContr
 import getCurrentUserBranchesApex from '@salesforce/apex/ALMEX_AgendaDataController.getCurrentUserBranches';
 import searchActivityClientsApex from '@salesforce/apex/ALMEX_AgendaDataController.searchActivityClients';
 import getActivityClientBranchesApex from '@salesforce/apex/ALMEX_AgendaDataController.getActivityClientBranches';
-import searchCurrentUserProspectsApex from '@salesforce/apex/ALMEX_AgendaDataController.searchCurrentUserProspects';
+import searchActivityProspectsApex from '@salesforce/apex/ALMEX_AgendaDataController.searchActivityProspects';
 import searchManagementBranchesApex from '@salesforce/apex/ALMEX_AgendaDataController.searchManagementBranches';
 import searchManagementClientsApex from '@salesforce/apex/ALMEX_AgendaDataController.searchManagementClients';
 import searchManagementProspectsApex from '@salesforce/apex/ALMEX_AgendaDataController.searchManagementProspects';
@@ -204,7 +204,7 @@ export async function getActivityClientBranches(clientId) {
 
 export async function searchAssignedProspects(searchTerm) {
     const prospects = await runApex(
-        searchCurrentUserProspectsApex,
+        searchActivityProspectsApex,
         { searchTerm }
     );
 

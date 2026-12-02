@@ -3,7 +3,7 @@ import { createElement } from "lwc";
 import AgendaCalendar from "c/agendaCalendar";
 jest.mock("@salesforce/user/Id", () => ({ default: "005test" }), { virtual: true });
 import getCurrentUser from "@salesforce/apex/ALMEX_AgendaDataController.getCurrentUser";
-import { getAgendaActivities, createAgendaActivity } from "c/agendaServices";
+import { getAgendaActivities, createAgendaActivity, searchAssignedProspects } from "c/agendaServices";
 import { loadAgendaLocationCatalog } from "../agendaLocations";
 
 jest.mock(
@@ -95,6 +95,7 @@ describe("Ubicación obligatoria del prospecto", () => {
     });
     getAgendaActivities.mockResolvedValue([]);
     createAgendaActivity.mockResolvedValue("nueva");
+    searchAssignedProspects.mockResolvedValue([]);
     loadAgendaLocationCatalog.mockResolvedValue(catalog);
     global.FullCalendar = {
       Calendar: jest.fn().mockImplementation(() => ({
@@ -111,6 +112,86 @@ describe("Ubicación obligatoria del prospecto", () => {
     document.body.replaceChildren();
     jest.resetAllMocks();
     delete global.FullCalendar;
+  });
+
+  const historicalProspect = {
+    key: 'manual-history-texas', leadId: null, name: 'CELULOSA Y CORRUGADOS DE SONORA',
+    isHistorical: true, state: 'Texas', city: 'Houston'
+  };
+
+  async function searchHistorical(el, suggestion = historicalProspect) {
+    searchAssignedProspects.mockResolvedValue([suggestion]);
+    const search = el.shadowRoot.querySelector('.prospect-picker input');
+    search.value = 'CELULOSA';
+    search.dispatchEvent(new CustomEvent('input'));
+    await new Promise(resolve => setTimeout(resolve, 310));
+    await flush();
+    el.shadowRoot.querySelector(`[data-prospect-id="${suggestion.key}"]`).click();
+    await flush();
+  }
+
+  async function saveWithoutChangingProspect(el) {
+    for (const [name, value] of [['title', 'Nueva visita al mismo prospecto'], ['activity', 'Visita']]) {
+      const field = el.shadowRoot.querySelector(`.activity-form [name="${name}"]`);
+      field.value = value;
+      field.dispatchEvent(new CustomEvent('change'));
+    }
+    await flush();
+    el.shadowRoot.querySelector('.activity-form').dispatchEvent(new CustomEvent('submit', { cancelable: true }));
+    await flush();
+  }
+
+  it('reutiliza la captura histórica y su ubicación sin enviar una clave manual como Id de Lead', async () => {
+    const el = await open();
+    await searchHistorical(el);
+    expect(el.shadowRoot.querySelector('.prospect-picker input').value).toBe(historicalProspect.name);
+    expect(el.shadowRoot.querySelector('[data-location="state"]').value).toBe('Texas');
+    expect(el.shadowRoot.querySelector('[data-location="city"]').value).toBe('Houston');
+    await saveWithoutChangingProspect(el);
+    expect(createAgendaActivity).toHaveBeenCalledWith(expect.objectContaining({
+      manualProspectName: historicalProspect.name, prospectId: '', state: 'Texas', city: 'Houston'
+    }));
+  });
+
+  it('sigue utilizando el Id real al seleccionar un Lead de Salesforce', async () => {
+    const el = await open();
+    await select(el, 'state', 'Texas');
+    await select(el, 'city', 'Dallas');
+    await searchHistorical(el, {
+      key: '00Qlead', leadId: '00Qlead', name: 'Prospecto registrado', company: 'Empresa registrada', isHistorical: false
+    });
+    await saveWithoutChangingProspect(el);
+    expect(createAgendaActivity).toHaveBeenCalledWith(expect.objectContaining({
+      prospectId: '00Qlead', manualProspectName: null, state: 'Texas', city: 'Dallas'
+    }));
+  });
+
+  it('espera el catálogo en vuelo antes de recuperar la ubicación del historial', async () => {
+    let resolveCatalog;
+    loadAgendaLocationCatalog.mockReturnValueOnce(new Promise(resolve => { resolveCatalog = resolve; }));
+    const el = await open();
+    await searchHistorical(el);
+    expect(el.shadowRoot.querySelector('[data-location="state"]').disabled).toBe(true);
+    resolveCatalog(catalog);
+    await flush();
+    expect(el.shadowRoot.querySelector('[data-location="state"]').value).toBe('Texas');
+    expect(el.shadowRoot.querySelector('[data-location="city"]').value).toBe('Houston');
+    expect(loadAgendaLocationCatalog).toHaveBeenCalledTimes(1);
+  });
+
+  it('no recupera la ubicación anterior si se cambió el nombre mientras cargaba el catálogo', async () => {
+    let resolveCatalog;
+    loadAgendaLocationCatalog.mockReturnValueOnce(new Promise(resolve => { resolveCatalog = resolve; }));
+    const el = await open();
+    await searchHistorical(el);
+    const search = el.shadowRoot.querySelector('.prospect-picker input');
+    search.value = 'Otro prospecto';
+    search.dispatchEvent(new CustomEvent('input'));
+    resolveCatalog(catalog);
+    await flush();
+    expect(el.shadowRoot.querySelector('[data-location="state"]').value).toBe('');
+    expect(el.shadowRoot.querySelector('[data-location="city"]').value).toBe('');
+    expect(search.value).toBe('Otro prospecto');
   });
 
   it("exige estado y ciudad, deshabilita la ciudad sin estado y desactiva el autocomplete del navegador", async () => {

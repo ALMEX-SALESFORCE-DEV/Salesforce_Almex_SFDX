@@ -345,6 +345,82 @@ private class ALMEX_AgendaDataControllerTest {
     }
 
     @IsTest
+    static void manualProspectHistoryCorrelatesDifferentMonthsWithoutCreatingLead() {
+        Integer year = Date.today().year();
+        Actividad_de_Agenda__c first = buildActivity('Visita enero', Date.newInstance(year, 1, 10),
+            null, 'CELULOSA Y CORRUGADOS DE SONORA');
+        first.Estado__c = 'SO'; first.Ciudad__c = 'NAVOJOA';
+        Actividad_de_Agenda__c second = buildActivity('Visita febrero', Date.newInstance(year, 2, 10),
+            null, '  celulosa  y corrugados de sonora  ');
+        second.Estado__c = 'Sonora'; second.Ciudad__c = 'Navojoa';
+        insert new List<Actividad_de_Agenda__c>{first, second};
+        Integer leadsBefore = [SELECT COUNT() FROM Lead];
+        Test.startTest();
+        ALMEX_AgendaDataController.VisitLogResponse before = ALMEX_AgendaDataController.getCurrentUserVisitLog();
+        System.assertEquals(1, before.prospects.size(), 'El mes y las diferencias de espacios/mayúsculas no deben duplicar la fila.');
+        List<ALMEX_AgendaDataController.ActivityProspectSuggestion> suggestions =
+            ALMEX_AgendaDataController.searchActivityProspects('CELULOSA CORRUGADOS');
+        System.assertEquals(1, suggestions.size());
+        System.assertEquals(true, suggestions[0].isHistorical);
+        System.assertEquals(null, suggestions[0].leadId);
+        System.assertEquals('Sonora', suggestions[0].state);
+        Id nextActivity = ALMEX_AgendaDataController.createActivity(
+            'Visita posterior al mismo prospecto', 'Visita', Date.today(), 'Sonora', 'Navojoa',
+            null, null, false, null, false, null, suggestions[0].name, null
+        );
+        ALMEX_AgendaDataController.VisitLogResponse after = ALMEX_AgendaDataController.getCurrentUserVisitLog();
+        Test.stopTest();
+        System.assertEquals(1, after.prospects.size());
+        System.assertEquals(3, after.prospects[0].activities.size());
+        System.assertEquals(before.prospects[0].prospectKey, after.prospects[0].prospectKey);
+        System.assertNotEquals(first.Id, nextActivity, 'Cada visita sigue siendo una actividad independiente.');
+        System.assertEquals(leadsBefore, [SELECT COUNT() FROM Lead], 'Reutilizar una captura no crea Leads.');
+    }
+
+    @IsTest
+    static void prospectHistoryIncludesPreviousYearsAndKeepsLocationsSeparate() {
+        Integer year = Date.today().year();
+        Actividad_de_Agenda__c oldVisit = buildActivity('Historial del año anterior',
+            Date.newInstance(year - 1, 12, 15), null, 'Empresa histórica Agenda');
+        Actividad_de_Agenda__c secondPlace = buildActivity('Otra ciudad', Date.today(), null, 'Empresa histórica Agenda');
+        secondPlace.Ciudad__c = 'Zapopan';
+        insert new List<Actividad_de_Agenda__c>{oldVisit, secondPlace};
+        Test.startTest();
+        List<ALMEX_AgendaDataController.ActivityProspectSuggestion> suggestions =
+            ALMEX_AgendaDataController.searchActivityProspects('Empresa histórica');
+        Test.stopTest();
+        System.assertEquals(2, suggestions.size(), 'La ubicación distingue prospectos homónimos.');
+        System.assertNotEquals(suggestions[0].key, suggestions[1].key);
+        Set<String> cities = new Set<String>();
+        for (ALMEX_AgendaDataController.ActivityProspectSuggestion item : suggestions) cities.add(item.city);
+        System.assertEquals(new Set<String>{'Guadalajara', 'Zapopan'}, cities);
+    }
+
+    @IsTest
+    static void prospectHistoryDoesNotExposeOtherUsersAndPreservesLeadSelection() {
+        User anotherSeller = createBranchAccessTestUser(false, 'histpriv');
+        insert anotherSeller;
+        anotherSeller = [SELECT Id,Name FROM User WHERE Id = :anotherSeller.Id];
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            Actividad_de_Agenda__c privateVisit = buildActivity('Historial ajeno', Date.today(), null, 'Empresa privada ajena');
+            privateVisit.OwnerId = anotherSeller.Id;
+            privateVisit.Ejecutivo__c = anotherSeller.Name;
+            insert as system privateVisit;
+        }
+        Test.startTest();
+        System.assertEquals(0, ALMEX_AgendaDataController.searchActivityProspects('Empresa privada').size());
+        System.assertEquals(0, ALMEX_AgendaDataController.searchActivityProspects('A').size());
+        System.assertEquals(0, ALMEX_AgendaDataController.searchActivityProspects('%%').size());
+        List<ALMEX_AgendaDataController.ActivityProspectSuggestion> leads =
+            ALMEX_AgendaDataController.searchActivityProspects('Prospecto Prueba');
+        Test.stopTest();
+        System.assertEquals(1, leads.size());
+        System.assertEquals(false, leads[0].isHistorical);
+        System.assertNotEquals(null, leads[0].leadId);
+        System.assertEquals('ALMEX Test', leads[0].company);
+    }
+
+    @IsTest
     static void visitLogExcludesOtherExecutivesClosedStatusesAndOtherYears() {
         Actividad_de_Agenda__c scheduled = buildActivity('Programada propia', Date.today(), null, 'Prospecto propio');
         Actividad_de_Agenda__c completed = buildActivity('Completada propia', Date.today(), null, 'Prospecto propio');

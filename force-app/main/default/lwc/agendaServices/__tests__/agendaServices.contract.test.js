@@ -7,7 +7,7 @@ import activitiesApex from "@salesforce/apex/ALMEX_AgendaDataController.getCurre
 import detailApex from "@salesforce/apex/ALMEX_AgendaDataController.getActivityDetail";
 import agreementsApex from "@salesforce/apex/ALMEX_AgendaDataController.getAlmexSupplyAgreements";
 import branchesApex from "@salesforce/apex/ALMEX_AgendaDataController.getCurrentUserBranches";
-import prospectsApex from "@salesforce/apex/ALMEX_AgendaDataController.searchCurrentUserProspects";
+import prospectsApex from "@salesforce/apex/ALMEX_AgendaDataController.searchActivityProspects";
 import managementBranchesApex from "@salesforce/apex/ALMEX_AgendaDataController.searchManagementBranches";
 import managementProspectsApex from "@salesforce/apex/ALMEX_AgendaDataController.searchManagementProspects";
 import clientsApex from "@salesforce/apex/ALMEX_AgendaDataController.searchManagementClients";
@@ -54,7 +54,7 @@ jest.mock(
   { virtual: true }
 );
 jest.mock(
-  "@salesforce/apex/ALMEX_AgendaDataController.searchCurrentUserProspects",
+  "@salesforce/apex/ALMEX_AgendaDataController.searchActivityProspects",
   () => ({ default: jest.fn() }),
   { virtual: true }
 );

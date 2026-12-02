@@ -936,7 +936,7 @@
                                 </div>
 
                                 <span class="prospect-helper">
-                                    Si no existe en Salesforce, se registrará como prospecto manual.
+                                    Busca un prospecto de Salesforce o de tus capturas anteriores. También puedes escribir uno nuevo.
                                 </span>
 
                                 <template lwc:if={showProspectResults}>
@@ -966,7 +966,7 @@
 
                                                         <span class="account-result-information">
                                                             <strong>{prospect.name}</strong>
-                                                            <small>Compañía: {prospect.company}</small>
+                                                            <small>{prospect.subtitle}</small>
                                                         </span>
 
                                                     </button>

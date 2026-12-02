@@ -74,6 +74,7 @@ export default class AgendaCalendar extends LightningElement {
     locationCatalog = [];
     isLocationCatalogLoading = false;
     locationCatalogError = '';
+    locationCatalogLoadPromise;
     prospectStateSearch = '';
     prospectCitySearch = '';
     openLocationField = '';
@@ -2530,7 +2531,7 @@ isDictatingTarget(target) {
 
     get prospectEmptyMessage() {
         return this.prospectSearchError ||
-            'No se encontraron prospectos asignados.';
+            'No se encontraron prospectos asignados ni capturas anteriores.';
     }
 
     get hasActivityClient() {
@@ -3232,17 +3233,21 @@ isDictatingTarget(target) {
     get showProspectCityOptions() { return this.openLocationField === 'city'; }
     get showNoLocationOptions() { return this.prospectLocationOptions.length === 0; }
 
-    async loadProspectLocations() {
-        if (this.locationCatalog.length || this.isLocationCatalogLoading) return;
+    loadProspectLocations() {
+        if (this.locationCatalog.length) return Promise.resolve();
+        if (this.locationCatalogLoadPromise) return this.locationCatalogLoadPromise;
         this.isLocationCatalogLoading = true;
         this.locationCatalogError = '';
-        try {
-            this.locationCatalog = await loadAgendaLocationCatalog();
-        } catch {
-            this.locationCatalogError = 'No se pudo cargar el catálogo de México y EE. UU. Reintenta para seleccionar la ubicación.';
-        } finally {
-            this.isLocationCatalogLoading = false;
-        }
+        this.locationCatalogLoadPromise = loadAgendaLocationCatalog()
+            .then(catalog => { this.locationCatalog = catalog; })
+            .catch(() => {
+                this.locationCatalogError = 'No se pudo cargar el catálogo de México y EE. UU. Reintenta para seleccionar la ubicación.';
+            })
+            .finally(() => {
+                this.isLocationCatalogLoading = false;
+                this.locationCatalogLoadPromise = undefined;
+            });
+        return this.locationCatalogLoadPromise;
     }
 
     resetProspectLocation() {
@@ -3494,9 +3499,16 @@ isDictatingTarget(target) {
             }
 
             this.prospectResults = prospects.map(prospect => ({
-                id: prospect.Id,
-                name: prospect.Name,
-                company: prospect.Company || 'Sin compañía'
+                id: prospect.key || prospect.Id,
+                leadId: prospect.leadId || prospect.Id || '',
+                name: prospect.name || prospect.Name,
+                company: prospect.company || prospect.Company || 'Sin compañía',
+                state: prospect.state || '',
+                city: prospect.city || '',
+                isHistorical: prospect.isHistorical === true,
+                subtitle: prospect.isHistorical
+                    ? ['Registrado en Agendas', prospect.city, prospect.state].filter(Boolean).join(' · ')
+                    : `Compañía: ${prospect.company || prospect.Company || 'Sin compañía'}`
             }));
         } catch (error) {
             if (requestId !== this.prospectSearchRequest) {
@@ -3514,7 +3526,7 @@ isDictatingTarget(target) {
         }
     }
 
-    handleProspectSelect(event) {
+    async handleProspectSelect(event) {
         const prospectId = event.currentTarget.dataset.prospectId;
         const prospect = this.prospectResults.find(
             item => item.id === prospectId
@@ -3524,16 +3536,35 @@ isDictatingTarget(target) {
             return;
         }
 
-        this.selectedProspectId = prospect.id;
+        this.selectedProspectId = prospect.leadId;
         this.prospectSearch = prospect.name;
         this.activityForm = {
             ...this.activityForm,
             prospect: prospect.name,
-            prospectId: prospect.id,
+            prospectId: prospect.leadId,
             prospectCompany: prospect.company
         };
 
         this.resetProspectAutocomplete();
+        if (prospect.isHistorical) {
+            const request = this.prospectSearchRequest;
+            // Recuperar la misma ubicación mantiene la correlación de la
+            // bitácora sin convertir la captura manual en un Lead nuevo.
+            await this.loadProspectLocations();
+            if (request !== this.prospectSearchRequest || !this.isProspectTarget ||
+                this.prospectSearch !== prospect.name) return;
+            const state = this.locationCatalog.find(item =>
+                normalizeAgendaSearchText(item.value) === normalizeAgendaSearchText(resolveMexicanState(prospect.state)));
+            const city = state?.cities.find(item =>
+                normalizeAgendaSearchText(item.value) === normalizeAgendaSearchText(prospect.city));
+            this.activityForm = { ...this.activityForm, state: state?.value || '', city: city?.value || '' };
+            this.prospectStateSearch = state?.value || '';
+            this.prospectCitySearch = city?.value || '';
+            this.openLocationField = '';
+            for (const field of ['state', 'city']) {
+                this.template.querySelector(`[data-location="${field}"]`)?.setCustomValidity('');
+            }
+        }
     }
 
     resetProspectAutocomplete() {
