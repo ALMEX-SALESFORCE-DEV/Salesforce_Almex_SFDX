@@ -56,6 +56,105 @@ describe("Frecuencia, historial y sugerencias anuales", () => {
     );
   });
 
+  it("crea una fila por prospecto con sus actividades, sin inventar frecuencia o sugerencias anuales", () => {
+    const data = {
+      today: "2026-11-19",
+      year: 2026,
+      branches: [],
+      prospects: [
+        {
+          prospectKey: "prospect-uno",
+          prospectName: "Nuevo prospecto",
+          state: "SO",
+          city: "Navojoa",
+          annualFrequency: "4",
+          activities: [
+            activity("realizada", "2026-11-10", { status: "Completada" }),
+            activity("programada", "2026-11-25")
+          ]
+        }
+      ]
+    };
+    const [value] = buildVisitLogRows(data);
+    expect(value).toEqual(
+      expect.objectContaining({
+        id: "prospect-uno",
+        isProspect: true,
+        branchClientLabel: "Nuevo prospecto (Prospecto)",
+        stateName: "Sonora",
+        location: "Sonora · Navojoa",
+        frequencyValue: 0,
+        frequencyLabel: "No aplica",
+        progressLabel: "No aplica",
+        completedCount: 1,
+        progressValue: 0,
+        statusLabel: "Sin frecuencia",
+        lastVisitLabel: "10 nov 2026",
+        nextVisitSortValue: "2026-11-25",
+        hasSuggestions: false
+      })
+    );
+    expect(events(value)).toHaveLength(2);
+    expect(
+      events(value).every(
+        (event) => !event.isSuggested && event.title.includes("No contabiliza")
+      )
+    ).toBe(true);
+    expect(value.activityFilterValues).toEqual(
+      expect.arrayContaining(["scheduled", "completed"])
+    );
+    // El normalizado no debe mutar el objeto devuelto por Apex.
+    expect(data.prospects[0].activities[0].countsTowardFrequency).toBe(true);
+  });
+
+  it("conserva sucursales y prospectos homónimos como filas independientes", () => {
+    const values = buildVisitLogRows({
+      today: "2026-11-19",
+      year: 2026,
+      branches: [branch({ branchName: "Mismo nombre" })],
+      prospects: [
+        {
+          prospectKey: "prospect-jal",
+          prospectName: "Mismo nombre",
+          state: "JA",
+          activities: []
+        },
+        {
+          prospectKey: "prospect-son",
+          prospectName: "Mismo nombre",
+          state: "SO",
+          activities: []
+        }
+      ]
+    });
+    expect(values.map((value) => value.id)).toEqual([
+      "sucursal",
+      "prospect-jal",
+      "prospect-son"
+    ]);
+    expect(values.filter((value) => value.isProspect)).toHaveLength(2);
+  });
+
+  it("maneja prospectos sin ubicación y respuestas anteriores sin la nueva colección", () => {
+    expect(
+      buildVisitLogRows({ prospects: null, branches: [branch()] })
+    ).toHaveLength(1);
+    const [value] = buildVisitLogRows({
+      today: "2026-11-19",
+      year: 2026,
+      prospects: [
+        {
+          prospectKey: "prospect-vacio",
+          prospectName: "Sin ubicación",
+          activities: []
+        }
+      ]
+    });
+    expect(value.location).toBe("Sin ubicación");
+    expect(value.nextVisitSortValue).toBe("");
+    expect(value.month10Events).toEqual([]);
+  });
+
   it.each([undefined, "", "Sin definir", "0", "-0"])(
     "maneja una frecuencia sin definir: %s",
     (frequency) => {

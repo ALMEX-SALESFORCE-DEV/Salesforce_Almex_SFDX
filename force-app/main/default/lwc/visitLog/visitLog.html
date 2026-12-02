@@ -11,7 +11,7 @@
 
             <div class="visit-log-header-copy">
                 <h2>Bitácora de visitas y sugerencias</h2>
-                <p>Consulta la frecuencia, el historial y las sugerencias de visitas de tus clientes.</p>
+                <p>Consulta la frecuencia, el historial y las visitas de tus clientes y prospectos.</p>
             </div>
         </header>
 
@@ -155,7 +155,7 @@
                     <div class="visit-log-state-panel">
                         <lightning-spinner alternative-text="Cargando bitácora de visitas" size="medium">
                         </lightning-spinner>
-                        <p>Cargando sucursales y visitas del año actual...</p>
+                        <p>Cargando sucursales, prospectos y visitas del año actual...</p>
                     </div>
                 </template>
 
@@ -183,7 +183,7 @@
                             <div class="visit-log-filter-control">
                                 <label for="visit-log-state-filter">Ubicación</label>
                                 <div class="visit-log-select-control">
-                                    <select id="visit-log-state-filter" data-filter="state" value={stateFilter}
+                                    <select id="visit-log-state-filter" data-filter="state"
                                         disabled={isSuggestionView} onchange={handleStateFilterChange}>
                                         <template for:each={stateFilterOptions} for:item="option">
                                             <option key={option.value} value={option.value}>{option.label}</option>
@@ -198,7 +198,7 @@
                                 <label for="visit-log-progress-filter">Avance</label>
                                 <div class="visit-log-select-control">
                                     <select id="visit-log-progress-filter" data-filter="progress"
-                                        value={progressFilter} onchange={handleProgressFilterChange}>
+                                        onchange={handleProgressFilterChange}>
                                         <template for:each={progressFilterOptions} for:item="option">
                                             <option key={option.value} value={option.value}>{option.label}</option>
                                         </template>
@@ -211,7 +211,7 @@
                             <div class="visit-log-filter-control">
                                 <label for="visit-log-status-filter">Status</label>
                                 <div class="visit-log-select-control">
-                                    <select id="visit-log-status-filter" data-filter="status" value={statusFilter}
+                                    <select id="visit-log-status-filter" data-filter="status"
                                         onchange={handleStatusFilterChange}>
                                         <template for:each={statusFilterOptions} for:item="option">
                                             <option key={option.value} value={option.value}>{option.label}</option>
@@ -255,10 +255,17 @@
                                 <lightning-icon icon-name="utility:search" size="xx-small" alternative-text="">
                                 </lightning-icon>
                                 <input id="visit-log-search" type="search"
-                                    placeholder="Buscar sucursal, cliente, ubicación o estado..." value={searchTerm}
+                                    placeholder="Buscar sucursal, cliente, prospecto o ubicación..." value={searchTerm}
                                     oninput={handleSearch}>
                             </div>
                         </div>
+
+                        <button type="button" class="visit-log-clear-filters" disabled={clearFiltersDisabled}
+                            onclick={handleClearFilters} title="Restablecer filtros y búsqueda">
+                            <lightning-icon icon-name="utility:filterList" size="xx-small" alternative-text="">
+                            </lightning-icon>
+                            <span>Limpiar filtros</span>
+                        </button>
                     </div>
 
                     <template lwc:if={hasVisibleRows}>
@@ -312,7 +319,7 @@
                     <div class="visit-log-state-panel visit-log-state-empty">
                         <lightning-icon icon-name="utility:info" size="small" alternative-text="Sin sucursales">
                         </lightning-icon>
-                        <p>No tienes sucursales asignadas para mostrar en la bitácora.</p>
+                        <p>No tienes sucursales asignadas ni actividades de prospectos para mostrar en la bitácora.</p>
                     </div>
                 </template>
 

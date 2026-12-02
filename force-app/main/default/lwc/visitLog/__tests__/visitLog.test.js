@@ -68,6 +68,18 @@ const response = () => ({
     }
   ]
 });
+const prospect = (overrides = {}) => ({
+  prospectKey: "prospect-p1",
+  prospectName: "Prospecto del Bajío",
+  state: "JA",
+  city: "Guadalajara",
+  activities: [
+    activity("prospecto-proxima", "2026-11-20", "Programada", {
+      countsTowardFrequency: false
+    })
+  ],
+  ...overrides
+});
 async function mount(data = response()) {
   getVisitLogApex.mockResolvedValue(data);
   const element = createElement("c-visit-log", { is: VisitLog });
@@ -139,6 +151,211 @@ describe("Bitácora: fecha real, filtros, sugerencias y paginación", () => {
         .options.map((option) => option.value)
     ).toEqual(["futura"]);
     expect(table(element).data[0].nextVisitLabel).toContain("2027");
+  });
+
+  it("incluye prospectos programados en la tabla, el contador y la próxima visita sin alterar el cumplimiento", async () => {
+    const data = { ...response(), prospects: [prospect()] };
+    const element = await mount(data);
+    const prospectRow = table(element).data.find((item) => item.isProspect);
+    expect(prospectRow.branchClientLabel).toBe(
+      "Prospecto del Bajío (Prospecto)"
+    );
+    expect(prospectRow.frequencyLabel).toBe("No aplica");
+    expect(prospectRow.month10Events[0].activityId).toBe("prospecto-proxima");
+    const nextVisit = element.shadowRoot.querySelector("lightning-combobox");
+    expect(nextVisit.value).toBe("prospecto-proxima");
+    expect(nextVisit.options.map((option) => option.value)).toEqual([
+      "prospecto-proxima",
+      "proxima",
+      "sonora"
+    ]);
+    const metrics = [
+      ...element.shadowRoot.querySelectorAll(".visit-log-kpi-copy strong")
+    ].map((node) => node.textContent);
+    expect(metrics).toEqual(["3", "1", "13%", "4"]);
+    expect(
+      element.shadowRoot.querySelector(".visit-log-suggestions-button").disabled
+    ).toBe(false);
+    element.shadowRoot.querySelector(".visit-log-suggestions-button").click();
+    await flush();
+    expect(
+      table(element)
+        .data.map((item) => item.id)
+        .sort()
+    ).toEqual(["a", "prospect-p1"]);
+  });
+
+  it("muestra prospectos aunque el usuario no tenga sucursales y abre su detalle", async () => {
+    const element = await mount({
+      today: "2026-11-19",
+      year: 2026,
+      branches: [],
+      prospects: [prospect()]
+    });
+    expect(table(element).data).toHaveLength(1);
+    expect(
+      element.shadowRoot.querySelector(".visit-log-state-empty")
+    ).toBeNull();
+    expect(
+      element.shadowRoot.querySelector("lightning-combobox").disabled
+    ).toBe(false);
+    getActivityDetailApex.mockResolvedValue({
+      Id: "prospecto-proxima",
+      Prospecto__c: "Prospecto del Bajío",
+      Estatus__c: "Programada"
+    });
+    table(element).dispatchEvent(
+      new CustomEvent("activityselect", {
+        detail: { activityId: "prospecto-proxima" }
+      })
+    );
+    await flush();
+    expect(
+      element.shadowRoot.querySelector("c-visit-log-activity-modal").activityId
+    ).toBe("prospecto-proxima");
+  });
+
+  it("excluye prospectos pasados del selector y conserva el bloqueo de sugerencias sin estado", async () => {
+    const element = await mount({
+      ...response(),
+      prospects: [
+        prospect({
+          state: "",
+          city: "",
+          activities: [
+            activity("prospecto-pasado", "2026-11-18", "Programada", {
+              countsTowardFrequency: false
+            }),
+            activity("prospecto-sin-estado", "2026-11-20", "Programada", {
+              countsTowardFrequency: false
+            })
+          ]
+        })
+      ]
+    });
+    const options =
+      element.shadowRoot.querySelector("lightning-combobox").options;
+    expect(options.map((option) => option.value)).toEqual([
+      "prospecto-sin-estado",
+      "proxima",
+      "sonora"
+    ]);
+    expect(
+      element.shadowRoot.querySelector(".visit-log-suggestions-button").disabled
+    ).toBe(true);
+  });
+
+  it("ofrece estados de EE. UU. cuando hay prospectos y permite filtrarlos", async () => {
+    const element = await mount({
+      ...response(),
+      prospects: [prospect({ state: "Texas", city: "Houston" })]
+    });
+    const state = element.shadowRoot.querySelector('[data-filter="state"]');
+    expect([...state.options].some((option) => option.value === "Texas")).toBe(
+      true
+    );
+    await filter(element, "state", "Texas");
+    expect(table(element).data.map((item) => item.id)).toEqual(["prospect-p1"]);
+  });
+
+  it("contabiliza visitas realizadas a prospectos sin sumarlas al cumplimiento anual", async () => {
+    const element = await mount({
+      ...response(),
+      prospects: [
+        prospect({
+          activities: [
+            activity("prospecto-completado", "2026-11-10", "Completada", {
+              countsTowardFrequency: false
+            })
+          ]
+        })
+      ]
+    });
+    const metrics = [
+      ...element.shadowRoot.querySelectorAll(".visit-log-kpi-copy strong")
+    ].map((node) => node.textContent);
+    expect(metrics).toEqual(["3", "2", "13%", "3"]);
+  });
+
+  it("busca y filtra prospectos por ubicación y actividad", async () => {
+    const element = await mount({ ...response(), prospects: [prospect()] });
+    await filter(element, "state", "Jalisco");
+    element.shadowRoot
+      .querySelector(".visit-log-activity-filter-button")
+      .click();
+    await flush();
+    const checkbox = element.shadowRoot.querySelector(
+      'input[value="scheduled"]'
+    );
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new CustomEvent("change"));
+    const search = element.shadowRoot.querySelector('input[type="search"]');
+    search.value = "prospecto del bajio";
+    search.dispatchEvent(new CustomEvent("input"));
+    await flush();
+    expect(table(element).data.map((item) => item.id)).toEqual(["prospect-p1"]);
+  });
+
+  it("limpia todos los filtros y la búsqueda con un solo botón", async () => {
+    const element = await mount();
+    const button = element.shadowRoot.querySelector(".visit-log-clear-filters");
+    expect(button.disabled).toBe(true);
+    await filter(element, "state", "Jalisco");
+    await filter(element, "progress", "with");
+    await filter(element, "status", "Atrasado");
+    element.shadowRoot
+      .querySelector(".visit-log-activity-filter-button")
+      .click();
+    await flush();
+    const checkbox = element.shadowRoot.querySelector(
+      'input[value="completed"]'
+    );
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new CustomEvent("change"));
+    const search = element.shadowRoot.querySelector('input[type="search"]');
+    search.value = "sin coincidencias";
+    search.dispatchEvent(new CustomEvent("input"));
+    await flush();
+    expect(table(element)).toBeNull();
+    expect(button.disabled).toBe(false);
+    button.click();
+    await flush();
+    expect(table(element).data).toHaveLength(3);
+    expect(search.value).toBe("");
+    for (const name of ["state", "progress", "status"]) {
+      expect(
+        element.shadowRoot.querySelector(`[data-filter="${name}"]`).value
+      ).toBe("");
+    }
+    expect(
+      element.shadowRoot.querySelector(".visit-log-activity-filter-button")
+        .textContent
+    ).toContain("Todas las actividades");
+    expect(
+      element.shadowRoot.querySelector(".visit-log-activity-filter-options")
+    ).toBeNull();
+    expect(button.disabled).toBe(true);
+    expect(getVisitLogApex).toHaveBeenCalledTimes(1);
+  });
+
+  it("al limpiar filtros en Sugerencias conserva el estado de la visita elegida", async () => {
+    const element = await mount();
+    element.shadowRoot.querySelector(".visit-log-suggestions-button").click();
+    await flush();
+    const search = element.shadowRoot.querySelector('input[type="search"]');
+    search.value = "sin coincidencias";
+    search.dispatchEvent(new CustomEvent("input"));
+    await flush();
+    element.shadowRoot.querySelector(".visit-log-clear-filters").click();
+    await flush();
+    expect(table(element).data.map((item) => item.id)).toEqual(["a"]);
+    expect(
+      element.shadowRoot.querySelector('[data-filter="state"]').value
+    ).toBe("Jalisco");
+    expect(
+      element.shadowRoot.querySelector(".visit-log-table-heading h3")
+        .textContent
+    ).toContain("Sugerencias");
   });
 
   it("usa la fecha local actual únicamente como respaldo si Apex no envía referencia", async () => {

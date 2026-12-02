@@ -247,6 +247,215 @@ private class ALMEX_AgendaDataControllerTest {
         System.assertEquals(1, assignedBranches.size());
     }
 
+    @IsTest
+    static void requiresProspectStateAndCityAndAcceptsUSLocation() {
+        for (List<String> location : new List<List<String>>{
+            new List<String>{null, 'Houston'},
+            new List<String>{'Texas', null},
+            new List<String>{' ', ' '}
+        }) {
+            Boolean rejected = false;
+            try {
+                ALMEX_AgendaDataController.createActivity(
+                    'Ubicación incompleta', 'Visita', Date.today(), location[0], location[1],
+                    null, null, false, null, false, null, 'Prospecto sin ubicación', null
+                );
+            } catch (AuraHandledException expected) {
+                rejected = true;
+            }
+            System.assertEquals(true, rejected, 'La ubicación del prospecto es obligatoria.');
+        }
+        Test.startTest();
+        Id activityId = ALMEX_AgendaDataController.createActivity(
+            'Prospecto en Estados Unidos', 'Visita', Date.today(), 'Texas', 'Houston',
+            null, null, false, null, false, null, 'Prospecto en Houston', null
+        );
+        ALMEX_AgendaDataController.VisitLogResponse log = ALMEX_AgendaDataController.getCurrentUserVisitLog();
+        Test.stopTest();
+        System.assertEquals('Texas', log.prospects[0].state);
+        System.assertEquals('Houston', log.prospects[0].city);
+        System.assertEquals(activityId, log.prospects[0].activities[0].activityId);
+    }
+
+    @IsTest
+    static void visitLogGroupsExistingAndManualProspectsByLocation() {
+        Lead prospect = [SELECT Id, Name FROM Lead WHERE Company = 'ALMEX Test' LIMIT 1];
+
+        Test.startTest();
+        Id existingActivityId = ALMEX_AgendaDataController.createActivity(
+            'Visita al prospecto registrado', 'Visita', Date.today(),
+            'JA', 'Guadalajara', prospect.Id, null, false, 'Primer contacto',
+            false, null, null, null
+        );
+        Id manualActivityId = ALMEX_AgendaDataController.createActivity(
+            'Segunda visita al mismo prospecto', 'Visita', Date.today(),
+            'Jalisco', 'Guadalajara', null, null, false, 'Seguimiento',
+            false, null, prospect.Name, null
+        );
+        Id otherLocationId = ALMEX_AgendaDataController.createActivity(
+            'Visita al prospecto en Sonora', 'Visita', Date.today(),
+            'SO', 'Navojoa', null, null, false, 'Otra ubicación',
+            false, null, prospect.Name, null
+        );
+        ALMEX_AgendaDataController.VisitLogResponse visitLog =
+            ALMEX_AgendaDataController.getCurrentUserVisitLog();
+        Test.stopTest();
+
+        System.assertEquals(1, visitLog.branches.size());
+        System.assertEquals(0, visitLog.branches[0].activities.size());
+        System.assertEquals(2, visitLog.prospects.size());
+        Set<Id> receivedIds = new Set<Id>();
+        Map<String, Integer> countByState = new Map<String, Integer>();
+        for (ALMEX_AgendaDataController.VisitProspect item : visitLog.prospects) {
+            System.assertEquals(prospect.Name, item.prospectName);
+            System.assert(item.prospectKey.startsWith('prospect-'));
+            countByState.put(item.state, item.activities.size());
+            for (ALMEX_AgendaDataController.VisitActivity activity : item.activities) {
+                receivedIds.add(activity.activityId);
+                System.assertEquals('Programada', activity.status);
+                System.assertEquals(false, activity.countsTowardFrequency);
+            }
+        }
+        System.assertEquals(2, countByState.get('Jalisco'));
+        System.assertEquals(1, countByState.get('Sonora'));
+        System.assertEquals(new Set<Id>{existingActivityId, manualActivityId, otherLocationId}, receivedIds);
+    }
+
+    @IsTest
+    static void visitLogIncludesProspectsWhenThereAreNoAssignedBranches() {
+        // Solo elimina la sucursal de la fábrica aislada de esta prueba.
+        delete as system [SELECT Id FROM Sucursal__c WHERE Name = 'Sucursal Prueba Agenda'];
+        Actividad_de_Agenda__c activity = buildActivity(
+            'Prospecto sin sucursales asignadas', Date.today(), null, 'Prospecto independiente'
+        );
+        activity.Tipo_de_actividad__c = 'Reunión Teams';
+        insert activity;
+
+        Test.startTest();
+        ALMEX_AgendaDataController.VisitLogResponse visitLog =
+            ALMEX_AgendaDataController.getCurrentUserVisitLog();
+        Test.stopTest();
+
+        System.assertEquals(0, visitLog.branches.size());
+        System.assertEquals(1, visitLog.prospects.size());
+        System.assertEquals('Jalisco', visitLog.prospects[0].state);
+        System.assertEquals(activity.Id, visitLog.prospects[0].activities[0].activityId);
+        System.assertEquals('Reunión Teams', visitLog.prospects[0].activities[0].activityType);
+        System.assertEquals(false, visitLog.prospects[0].activities[0].countsTowardFrequency);
+    }
+
+    @IsTest
+    static void manualProspectHistoryCorrelatesDifferentMonthsWithoutCreatingLead() {
+        Integer year = Date.today().year();
+        Actividad_de_Agenda__c first = buildActivity('Visita enero', Date.newInstance(year, 1, 10),
+            null, 'CELULOSA Y CORRUGADOS DE SONORA');
+        first.Estado__c = 'SO'; first.Ciudad__c = 'NAVOJOA';
+        Actividad_de_Agenda__c second = buildActivity('Visita febrero', Date.newInstance(year, 2, 10),
+            null, '  celulosa  y corrugados de sonora  ');
+        second.Estado__c = 'Sonora'; second.Ciudad__c = 'Navojoa';
+        insert new List<Actividad_de_Agenda__c>{first, second};
+        Integer leadsBefore = [SELECT COUNT() FROM Lead];
+        Test.startTest();
+        ALMEX_AgendaDataController.VisitLogResponse before = ALMEX_AgendaDataController.getCurrentUserVisitLog();
+        System.assertEquals(1, before.prospects.size(), 'El mes y las diferencias de espacios/mayúsculas no deben duplicar la fila.');
+        List<ALMEX_AgendaDataController.ActivityProspectSuggestion> suggestions =
+            ALMEX_AgendaDataController.searchActivityProspects('CELULOSA CORRUGADOS');
+        System.assertEquals(1, suggestions.size());
+        System.assertEquals(true, suggestions[0].isHistorical);
+        System.assertEquals(null, suggestions[0].leadId);
+        System.assertEquals('Sonora', suggestions[0].state);
+        Id nextActivity = ALMEX_AgendaDataController.createActivity(
+            'Visita posterior al mismo prospecto', 'Visita', Date.today(), 'Sonora', 'Navojoa',
+            null, null, false, null, false, null, suggestions[0].name, null
+        );
+        ALMEX_AgendaDataController.VisitLogResponse after = ALMEX_AgendaDataController.getCurrentUserVisitLog();
+        Test.stopTest();
+        System.assertEquals(1, after.prospects.size());
+        System.assertEquals(3, after.prospects[0].activities.size());
+        System.assertEquals(before.prospects[0].prospectKey, after.prospects[0].prospectKey);
+        System.assertNotEquals(first.Id, nextActivity, 'Cada visita sigue siendo una actividad independiente.');
+        System.assertEquals(leadsBefore, [SELECT COUNT() FROM Lead], 'Reutilizar una captura no crea Leads.');
+    }
+
+    @IsTest
+    static void prospectHistoryIncludesPreviousYearsAndKeepsLocationsSeparate() {
+        Integer year = Date.today().year();
+        Actividad_de_Agenda__c oldVisit = buildActivity('Historial del año anterior',
+            Date.newInstance(year - 1, 12, 15), null, 'Empresa histórica Agenda');
+        Actividad_de_Agenda__c secondPlace = buildActivity('Otra ciudad', Date.today(), null, 'Empresa histórica Agenda');
+        secondPlace.Ciudad__c = 'Zapopan';
+        insert new List<Actividad_de_Agenda__c>{oldVisit, secondPlace};
+        Test.startTest();
+        List<ALMEX_AgendaDataController.ActivityProspectSuggestion> suggestions =
+            ALMEX_AgendaDataController.searchActivityProspects('Empresa histórica');
+        Test.stopTest();
+        System.assertEquals(2, suggestions.size(), 'La ubicación distingue prospectos homónimos.');
+        System.assertNotEquals(suggestions[0].key, suggestions[1].key);
+        Set<String> cities = new Set<String>();
+        for (ALMEX_AgendaDataController.ActivityProspectSuggestion item : suggestions) cities.add(item.city);
+        System.assertEquals(new Set<String>{'Guadalajara', 'Zapopan'}, cities);
+    }
+
+    @IsTest
+    static void prospectHistoryDoesNotExposeOtherUsersAndPreservesLeadSelection() {
+        User anotherSeller = createBranchAccessTestUser(false, 'histpriv');
+        insert anotherSeller;
+        anotherSeller = [SELECT Id,Name FROM User WHERE Id = :anotherSeller.Id];
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            Actividad_de_Agenda__c privateVisit = buildActivity('Historial ajeno', Date.today(), null, 'Empresa privada ajena');
+            privateVisit.OwnerId = anotherSeller.Id;
+            privateVisit.Ejecutivo__c = anotherSeller.Name;
+            insert as system privateVisit;
+        }
+        Test.startTest();
+        System.assertEquals(0, ALMEX_AgendaDataController.searchActivityProspects('Empresa privada').size());
+        System.assertEquals(0, ALMEX_AgendaDataController.searchActivityProspects('A').size());
+        System.assertEquals(0, ALMEX_AgendaDataController.searchActivityProspects('%%').size());
+        List<ALMEX_AgendaDataController.ActivityProspectSuggestion> leads =
+            ALMEX_AgendaDataController.searchActivityProspects('Prospecto Prueba');
+        Test.stopTest();
+        System.assertEquals(1, leads.size());
+        System.assertEquals(false, leads[0].isHistorical);
+        System.assertNotEquals(null, leads[0].leadId);
+        System.assertEquals('ALMEX Test', leads[0].company);
+    }
+
+    @IsTest
+    static void visitLogExcludesOtherExecutivesClosedStatusesAndOtherYears() {
+        Actividad_de_Agenda__c scheduled = buildActivity('Programada propia', Date.today(), null, 'Prospecto propio');
+        Actividad_de_Agenda__c completed = buildActivity('Completada propia', Date.today(), null, 'Prospecto propio');
+        completed.Estatus__c = 'Completada';
+        Actividad_de_Agenda__c otherExecutive = buildActivity('Otro ejecutivo', Date.today(), null, 'Prospecto ajeno');
+        otherExecutive.Ejecutivo__c = 'Ejecutivo ajeno a la sesión';
+        Actividad_de_Agenda__c cancelled = buildActivity('Cancelada', Date.today(), null, 'Prospecto cancelado');
+        cancelled.Estatus__c = 'Cancelada';
+        Actividad_de_Agenda__c rescheduled = buildActivity('Histórico', Date.today(), null, 'Prospecto reagendado');
+        rescheduled.Estatus__c = 'Reagendada';
+        insert new List<Actividad_de_Agenda__c>{
+            scheduled, completed, otherExecutive, cancelled, rescheduled,
+            buildActivity('Año anterior', Date.newInstance(Date.today().year() - 1, 12, 31), null, 'Prospecto anterior'),
+            buildActivity('Año siguiente', Date.newInstance(Date.today().year() + 1, 1, 1), null, 'Prospecto futuro'),
+            buildActivity('Sin prospecto ni sucursal', Date.today(), null, null)
+        };
+
+        Test.startTest();
+        ALMEX_AgendaDataController.VisitLogResponse visitLog =
+            ALMEX_AgendaDataController.getCurrentUserVisitLog();
+        Test.stopTest();
+
+        System.assertEquals(1, visitLog.prospects.size());
+        System.assertEquals('Prospecto propio', visitLog.prospects[0].prospectName);
+        System.assertEquals(2, visitLog.prospects[0].activities.size());
+        Set<Id> receivedIds = new Set<Id>();
+        for (ALMEX_AgendaDataController.VisitActivity item : visitLog.prospects[0].activities) {
+            receivedIds.add(item.activityId);
+            // Aunque un dato histórico tenga el flag activo, un prospecto
+            // nunca se transforma en cumplimiento de una sucursal.
+            System.assertEquals(false, item.countsTowardFrequency);
+        }
+        System.assertEquals(new Set<Id>{scheduled.Id, completed.Id}, receivedIds);
+    }
+
     /**
      * Verifica los 16 campos personalizados contra las respuestas reales del
      * controlador. La edición y la reprogramación deben conservar el cliente,
@@ -687,6 +896,22 @@ private class ALMEX_AgendaDataControllerTest {
     }
 
     @IsTest
+    static void currentUserAlwaysMatchesTheEffectiveSession() {
+        User firstSeller = createBranchAccessTestUser(false, 'ident01');
+        User secondSeller = createBranchAccessTestUser(false, 'ident02');
+        insert new List<User>{firstSeller, secondSeller};
+        Test.startTest();
+        for (User seller : new List<User>{firstSeller, secondSeller}) {
+            System.runAs(seller) {
+                User actual = ALMEX_AgendaDataController.getCurrentUser();
+                System.assertEquals(UserInfo.getUserId(), actual.Id);
+                System.assertEquals(UserInfo.getName(), actual.Name);
+            }
+        }
+        Test.stopTest();
+    }
+
+    @IsTest
     static void managementRequiresExistingProfileCapabilities() {
         ObjectPermissions permissions = new ObjectPermissions(
             PermissionsRead = true, PermissionsCreate = true,
@@ -808,6 +1033,102 @@ private class ALMEX_AgendaDataControllerTest {
             );
             Test.stopTest();
             System.assertNotEquals(null, activityId);
+        }
+    }
+
+    @IsTest
+    static void kamCanSelectAccountAndAllItsBranchesAndCreateActivities() {
+        Id otherOwnerId = UserInfo.getUserId();
+        User kam = createBranchAccessTestUser(false, 'kamtest');
+        insert kam;
+        Account client = new Account(
+            Name = 'Cliente compartido por KAM', OwnerId = otherOwnerId, KAM__c = kam.Id
+        );
+        List<Sucursal__c> branches;
+        System.runAs(new User(Id = otherOwnerId)) {
+            insert as system client;
+            // Reproduce el acceso de lectura que Salesforce ya comparte con
+            // los KAM en QA. No modifica reglas ni permisos de la organización.
+            insert as system new AccountShare(
+                AccountId = client.Id, UserOrGroupId = kam.Id,
+                AccountAccessLevel = 'Read', OpportunityAccessLevel = 'None',
+                CaseAccessLevel = 'None', RowCause = Schema.AccountShare.RowCause.Manual
+            );
+            branches = new List<Sucursal__c>{
+                new Sucursal__c(Name = 'KAM sucursal norte', Cuenta__c = client.Id),
+                new Sucursal__c(Name = 'KAM sucursal sur', Cuenta__c = client.Id)
+            };
+            insert as system branches;
+        }
+        System.runAs(kam) {
+            System.assertNotEquals(kam.Id,
+                [SELECT OwnerId FROM Sucursal__c WHERE Id = :branches[0].Id].OwnerId);
+
+            Test.startTest();
+            List<Account> clients = ALMEX_AgendaDataController.searchActivityClients('Cliente compartido por KAM');
+            List<Sucursal__c> available = ALMEX_AgendaDataController.getActivityClientBranches(client.Id);
+            List<Sucursal__c> allAvailable = ALMEX_AgendaDataController.getCurrentUserBranches();
+            Id branchActivity = ALMEX_AgendaDataController.createActivity(
+                'Visita del KAM', 'Visita', Date.today(), null, null, null,
+                branches[0].Id, false, 'Revisión de cuenta.', true, null, null, client.Id
+            );
+            Id clientActivity = ALMEX_AgendaDataController.createActivity(
+                'Reunión del KAM sin sucursal', 'Reunión Teams', Date.today(), null, null,
+                null, null, false, null, false, null, null, client.Id
+            );
+            Test.stopTest();
+
+            System.assertEquals(1, clients.size());
+            System.assertEquals(client.Id, clients[0].Id);
+            System.assertEquals(2, available.size(), 'El KAM debe ver ambas sucursales del cliente.');
+            System.assertEquals(2, allAvailable.size(), 'No debe incluir sucursales de cuentas ajenas al KAM.');
+            Map<Id, Actividad_de_Agenda__c> created = new Map<Id, Actividad_de_Agenda__c>([
+                SELECT Cliente__c, Sucursal__c, OwnerId, Ejecutivo__c
+                FROM Actividad_de_Agenda__c WHERE Id IN :new Set<Id>{branchActivity, clientActivity}
+            ]);
+            System.assertEquals(client.Id, created.get(branchActivity).Cliente__c);
+            System.assertEquals(branches[0].Id, created.get(branchActivity).Sucursal__c);
+            System.assertEquals(null, created.get(clientActivity).Sucursal__c);
+            System.assertEquals(kam.Id, created.get(branchActivity).OwnerId);
+            System.assertEquals(UserInfo.getName(), created.get(branchActivity).Ejecutivo__c);
+            System.assertEquals(otherOwnerId, [SELECT OwnerId FROM Account WHERE Id = :client.Id].OwnerId,
+                'El acceso por KAM no debe reasignar la cuenta.');
+        }
+    }
+
+    @IsTest
+    static void kamScopeIsRemovedWhenReassignedAndDoesNotDuplicateOwners() {
+        Id otherOwnerId = UserInfo.getUserId();
+        User kam = createBranchAccessTestUser(false, 'kamrev');
+        insert kam;
+        Account client = new Account(Name = 'Cliente KAM temporal', OwnerId = otherOwnerId, KAM__c = kam.Id);
+        Account ownClient = new Account(Name = 'Cliente KAM y propietario', OwnerId = kam.Id, KAM__c = kam.Id);
+        System.runAs(new User(Id = otherOwnerId)) {
+            insert as system new List<Account>{client, ownClient};
+            insert as system new AccountShare(
+                AccountId = client.Id, UserOrGroupId = kam.Id,
+                AccountAccessLevel = 'Edit', OpportunityAccessLevel = 'None',
+                CaseAccessLevel = 'None', RowCause = Schema.AccountShare.RowCause.Manual
+            );
+            Sucursal__c branch = new Sucursal__c(Name = 'Sucursal KAM temporal', Cuenta__c = client.Id);
+            insert as system branch;
+        }
+        System.runAs(kam) {
+            Test.startTest();
+            System.assertEquals(1, ALMEX_AgendaDataController.searchActivityClients('Cliente KAM y propietario').size());
+            System.assertEquals(1, ALMEX_AgendaDataController.getActivityClientBranches(client.Id).size());
+            client.KAM__c = otherOwnerId;
+            update as system client;
+            System.assertEquals(0, ALMEX_AgendaDataController.searchActivityClients('Cliente KAM temporal').size());
+            System.assertEquals(0, ALMEX_AgendaDataController.getCurrentUserBranches().size());
+            Boolean denied = false;
+            try {
+                ALMEX_AgendaDataController.getActivityClientBranches(client.Id);
+            } catch (AuraHandledException expected) {
+                denied = true;
+            }
+            System.assertEquals(true, denied, 'Un KAM anterior ya no puede seleccionar la cuenta.');
+            Test.stopTest();
         }
     }
 
@@ -942,6 +1263,101 @@ private class ALMEX_AgendaDataControllerTest {
             Test.stopTest();
             System.assertNotEquals(null, ownActivity);
         }
+    }
+
+    @IsTest
+    static void otherActivitiesDoNotRequireCommercialOrLocationFields() {
+        Test.startTest();
+        for (String activityType : new List<String>{'Otro', 'Vacaciones', 'Día no laborable'}) {
+            Id activityId = ALMEX_AgendaDataController.createOtherActivity(
+                'Actividad personal ' + activityType, activityType, Date.today().addDays(1),
+                false, 'Nota opcional.'
+            );
+            Actividad_de_Agenda__c detail = ALMEX_AgendaDataController.getActivityDetail(activityId);
+            System.assertEquals(activityType, detail.Tipo_de_actividad__c);
+            System.assertEquals(null, detail.Cliente__c);
+            System.assertEquals(null, detail.Sucursal__c);
+            System.assertEquals(null, detail.Prospecto__c);
+            System.assertEquals(null, detail.Estado__c);
+            System.assertEquals(null, detail.Ciudad__c);
+            System.assertEquals(false, detail.Cuenta_para_frecuencia__c);
+            System.assertEquals(UserInfo.getName(), detail.Ejecutivo__c);
+            Id replacement = ALMEX_AgendaDataController.rescheduleActivity(
+                activityId, Date.today().addDays(3), 'Cambio de fecha.'
+            );
+            ALMEX_AgendaDataController.completeActivity(replacement, null);
+            System.assertEquals('Completada',
+                ALMEX_AgendaDataController.getActivityDetail(replacement).Estatus__c);
+        }
+        Boolean rejectedCommercialType = false;
+        try {
+            ALMEX_AgendaDataController.createOtherActivity('Sin cliente', 'Visita', Date.today(), false, null);
+        } catch (AuraHandledException expected) {
+            rejectedCommercialType = true;
+        }
+        System.assert(rejectedCommercialType, 'Otro no debe omitir las validaciones de una visita comercial.');
+        Test.stopTest();
+    }
+
+    @IsTest
+    static void ownBranchMakesItsPrivateClientSelectableOnlyInsideAgendas() {
+        Id originalOwner = UserInfo.getUserId();
+        User seller = createBranchAccessTestUser(false, 'privcli');
+        insert seller;
+        Account privateClient = new Account(Name = 'Cliente privado de sucursal asignada', OwnerId = originalOwner);
+        Account unrelatedClient = new Account(Name = 'Cliente privado sin sucursal asignada', OwnerId = originalOwner);
+        Sucursal__c assignedBranch;
+        System.runAs(new User(Id = originalOwner)) {
+            insert as system new List<Account>{privateClient, unrelatedClient};
+            assignedBranch = new Sucursal__c(Name = 'Sucursal asignada con cliente privado', Cuenta__c = privateClient.Id);
+            insert as system assignedBranch;
+            assignedBranch.OwnerId = seller.Id;
+            update as system assignedBranch;
+        }
+        System.runAs(seller) {
+            System.assertEquals(0, [SELECT Id FROM Account WHERE Id = :privateClient.Id WITH USER_MODE].size(),
+                'La prueba debe representar una Cuenta que Salesforce no comparte con el vendedor.');
+            Test.startTest();
+            List<Account> clients = ALMEX_AgendaDataController.searchActivityClients('Cliente privado de sucursal');
+            System.assertEquals(1, clients.size());
+            System.assertEquals(privateClient.Id, clients[0].Id);
+            System.assertEquals(new Set<String>{'Id', 'Name'}, clients[0].getPopulatedFieldsAsMap().keySet(),
+                'El catálogo no debe exponer otros campos de la Cuenta privada.');
+            System.assertEquals(0,
+                ALMEX_AgendaDataController.searchActivityClients('Cliente privado sin sucursal').size());
+            List<Sucursal__c> branches = ALMEX_AgendaDataController.getActivityClientBranches(privateClient.Id);
+            System.assertEquals(1, branches.size());
+            System.assertEquals(assignedBranch.Id, branches[0].Id);
+            Id activityId = ALMEX_AgendaDataController.createActivity(
+                'Visita a mi sucursal con cliente privado', 'Visita', Date.today().addDays(1),
+                null, null, null, assignedBranch.Id, false, 'Acuerdos.', true, null, null, privateClient.Id
+            );
+            ALMEX_AgendaDataController.updateActivityDetails(activityId, false, 'Notas actualizadas.', null);
+            Id replacement = ALMEX_AgendaDataController.rescheduleActivity(
+                activityId, Date.today().addDays(2), 'Cambio de fecha.'
+            );
+            ALMEX_AgendaDataController.completeActivity(replacement, null);
+            System.assertEquals(privateClient.Id,
+                ALMEX_AgendaDataController.getActivityDetail(replacement).Cliente__c);
+            Id clientOnlyActivity = ALMEX_AgendaDataController.createActivity(
+                'Reunión con el cliente de mi sucursal', 'Reunión Teams', Date.today().addDays(1),
+                null, null, null, null, false, null, false, null, null, privateClient.Id
+            );
+            ALMEX_AgendaDataController.cancelActivity(clientOnlyActivity, 'Cambio de planes.');
+            System.assertEquals(null,
+                ALMEX_AgendaDataController.getActivityDetail(clientOnlyActivity).Sucursal__c);
+            System.assertEquals(0, [SELECT Id FROM Account WHERE Id = :privateClient.Id WITH USER_MODE].size(),
+                'Usar Agendas no debe conceder lectura global sobre la Cuenta.');
+            assignedBranch.OwnerId = originalOwner;
+            update as system assignedBranch;
+            System.assertEquals(0,
+                ALMEX_AgendaDataController.searchActivityClients('Cliente privado de sucursal').size(),
+                'La excepción se revoca si ya no tiene una sucursal asignada de ese cliente.');
+            Test.stopTest();
+        }
+        System.assertEquals(0, [SELECT COUNT() FROM AccountShare
+            WHERE AccountId = :privateClient.Id AND UserOrGroupId = :seller.Id],
+            'Agendas no debe crear comparticiones de Cuentas.');
     }
 
     @IsTest

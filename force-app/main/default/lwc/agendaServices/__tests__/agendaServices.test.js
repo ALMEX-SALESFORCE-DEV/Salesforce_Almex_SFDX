@@ -1,6 +1,7 @@
 import getManagementActivitiesApex from "@salesforce/apex/ALMEX_AgendaDataController.getManagementActivities";
 import { getManagementActivities, createAgendaActivity, searchActivityClients, getActivityClientBranches } from "c/agendaServices";
 import createActivityApex from '@salesforce/apex/ALMEX_AgendaDataController.createActivity';
+import createOtherActivityApex from '@salesforce/apex/ALMEX_AgendaDataController.createOtherActivity';
 import searchActivityClientsApex from '@salesforce/apex/ALMEX_AgendaDataController.searchActivityClients';
 import getActivityClientBranchesApex from '@salesforce/apex/ALMEX_AgendaDataController.getActivityClientBranches';
 
@@ -11,11 +12,26 @@ jest.mock(
 );
 
 jest.mock('@salesforce/apex/ALMEX_AgendaDataController.createActivity', () => ({ default: jest.fn() }), { virtual: true });
+jest.mock('@salesforce/apex/ALMEX_AgendaDataController.createOtherActivity', () => ({ default: jest.fn() }), { virtual: true });
 jest.mock('@salesforce/apex/ALMEX_AgendaDataController.searchActivityClients', () => ({ default: jest.fn() }), { virtual: true });
 jest.mock('@salesforce/apex/ALMEX_AgendaDataController.getActivityClientBranches', () => ({ default: jest.fn() }), { virtual: true });
 
 describe('Cliente y sucursal opcional', () => {
   afterEach(() => jest.clearAllMocks());
+  it('Otro envía solo los campos generales, aunque reciba datos residuales de cliente o ubicación', async () => {
+    createOtherActivityApex.mockResolvedValue('actividad-otro');
+    const result = await createAgendaActivity({
+      title: 'Vacaciones de diciembre', activityType: 'Vacaciones', date: '2099-12-15',
+      isOtherActivity: true, notes: ' Descanso. ', followUp: false,
+      clientId: 'ignorar', branchId: 'ignorar', prospectId: 'ignorar', state: 'Jalisco', city: 'Guadalajara'
+    });
+    expect(result).toBe('actividad-otro');
+    expect(createOtherActivityApex).toHaveBeenCalledWith({
+      title: 'Vacaciones de diciembre', activityType: 'Vacaciones', activityDate: '2099-12-15',
+      notes: 'Descanso.', followUp: false
+    });
+    expect(createActivityApex).not.toHaveBeenCalled();
+  });
   it('envía el Id de Cuenta al guardar, incluso sin sucursal', async () => {
     await createAgendaActivity({ title: 'Comida', activityType: 'Otro', date: '2026-11-04', clientId: '001cliente' });
     expect(createActivityApex).toHaveBeenCalledWith(expect.objectContaining({

@@ -1,6 +1,6 @@
 import { LightningElement, api } from 'lwc';
 import { getCurrentUserVisitLog } from './visitLogService';
-import { buildVisitLogRows } from './visitLogLogic';
+import { buildVisitLogRows, getVisitLogEntries } from './visitLogLogic';
 
 const VISIT_LOG_PAGE_SIZE = 50;
 
@@ -116,7 +116,7 @@ const MONTH_COLUMNS = MONTHS.map((label, index) => ({
 
 const BITACORA_COLUMNS = [
     {
-        label: 'Sucursal / Cliente',
+        label: 'Sucursal / Cliente / Prospecto',
         fieldName: 'branchClientLabel',
         type: 'text',
         initialWidth: 230,
@@ -191,7 +191,7 @@ const BITACORA_COLUMNS = [
 const SUGGESTION_COLUMNS = [
     {
         ...BITACORA_COLUMNS[0],
-        label: 'Cliente Sucursal'
+        label: 'Sucursal / Cliente / Prospecto'
     },
     BITACORA_COLUMNS[1],
     BITACORA_COLUMNS[2],
@@ -336,6 +336,14 @@ export default class VisitLog extends LightningElement {
         return `${this.selectedActivityFilters.length} actividades`;
     }
 
+    get clearFiltersDisabled() {
+        return !(
+            this.searchTerm || this.progressFilter || this.statusFilter ||
+            this.selectedActivityFilters.length ||
+            (!this.isSuggestionView && this.stateFilter)
+        );
+    }
+
     get activityFilterButtonClass() {
         return this.isActivityFilterOpen
             ? 'visit-log-activity-filter-button is-open'
@@ -350,8 +358,8 @@ export default class VisitLog extends LightningElement {
 
     get emptyTableMessage() {
         return this.isSuggestionView
-            ? `No hay sucursales asignadas en ${this.selectedScheduledVisit.stateName}.`
-            : 'No se encontraron sucursales que coincidan con la búsqueda.';
+            ? `No hay sucursales o prospectos en ${this.selectedScheduledVisit.stateName}.`
+            : 'No se encontraron sucursales o prospectos que coincidan con la búsqueda.';
     }
 
     get scheduledVisitOptions() {
@@ -455,6 +463,13 @@ export default class VisitLog extends LightningElement {
             };
 
             this.allRows = buildVisitLogRows(currentResponse);
+            this.stateFilterOptions = [
+                { label: 'Todos los estados', value: '' },
+                ...[...new Set([
+                    ...MEXICAN_STATE_NAMES,
+                    ...this.allRows.map(row => row.stateName).filter(Boolean)
+                ])].sort((a, b) => a.localeCompare(b, 'es')).map(state => ({ label: state, value: state }))
+            ];
             this.summaryMetrics = buildSummaryMetrics(
                 currentResponse,
                 this.allRows
@@ -507,6 +522,18 @@ export default class VisitLog extends LightningElement {
 
     handleSearch(event) {
         this.searchTerm = event.target.value || '';
+        this.applyTableView();
+    }
+
+    handleClearFilters() {
+        this.searchTerm = '';
+        this.stateFilter = this.isSuggestionView
+            ? this.selectedScheduledVisit.stateName
+            : '';
+        this.progressFilter = '';
+        this.statusFilter = '';
+        this.selectedActivityFilters = [];
+        this.isActivityFilterOpen = false;
         this.applyTableView();
     }
 
@@ -602,15 +629,9 @@ export default class VisitLog extends LightningElement {
     handleClearSuggestions() {
         this.isSuggestionView = false;
         this.columns = BITACORA_COLUMNS;
-        this.searchTerm = '';
-        this.stateFilter = '';
-        this.progressFilter = '';
-        this.statusFilter = '';
-        this.selectedActivityFilters = [];
-        this.isActivityFilterOpen = false;
         this.sortedBy = 'branchClientLabel';
         this.sortDirection = 'asc';
-        this.applyTableView();
+        this.handleClearFilters();
     }
 
     handleSort(event) {
@@ -808,7 +829,7 @@ function buildScheduledVisits(response, rows, referenceDate) {
         rows.map(row => [row.id, row])
     );
 
-    return (Array.isArray(response?.branches) ? response.branches : [])
+    return getVisitLogEntries(response)
         .flatMap(branch => {
             const branchRow = rowByBranchId.get(branch.branchId);
             const activities = Array.isArray(branch.activities)
@@ -818,7 +839,7 @@ function buildScheduledVisits(response, rows, referenceDate) {
             return activities
                 .filter(activity =>
                     activity.status === 'Programada' &&
-                    activity.countsTowardFrequency === true &&
+                    (branch.isProspect || activity.countsTowardFrequency === true) &&
                     String(activity.activityDate || '') >= referenceDate
                 )
                 .map(activity => {
@@ -840,7 +861,7 @@ function buildScheduledVisits(response, rows, referenceDate) {
                         executiveName: activity.executiveName ||
                             'Sin ejecutivo',
                         optionLabel:
-                            `${dateLabel} · ${branchName} · ${visitName}`
+                            `${dateLabel} · ${branchName}${branch.isProspect ? ' (Prospecto)' : ''} · ${visitName}`
                     };
                 });
         })
@@ -869,22 +890,27 @@ function formatScheduledDate(value) {
 }
 
 function buildSummaryMetrics(response, rows) {
-    const activities = (Array.isArray(response?.branches)
-        ? response.branches
-        : []
-    ).flatMap(branch =>
-        (Array.isArray(branch.activities) ? branch.activities : [])
+    const entries = getVisitLogEntries(response);
+    const activities = entries.flatMap(entry =>
+        (Array.isArray(entry.activities) ? entry.activities : []).map(activity => ({
+            ...activity,
+            isProspect: entry.isProspect
+        }))
     );
 
     const completedVisits = activities.filter(
         activity =>
             activity.status === 'Completada' &&
-            activity.countsTowardFrequency === true
+            (activity.isProspect || activity.countsTowardFrequency === true)
     ).length;
     const scheduledVisits = activities.filter(
         activity =>
             activity.status === 'Programada' &&
-            activity.countsTowardFrequency === true
+            (activity.isProspect || activity.countsTowardFrequency === true)
+    ).length;
+    // Mostrar una visita a prospecto no le asigna una meta de sucursal.
+    const completedFrequencyVisits = activities.filter(activity =>
+        activity.status === 'Completada' && activity.countsTowardFrequency === true
     ).length;
     const totalAnnualFrequency = rows.reduce(
         (total, row) => total + row.frequencyValue,
@@ -893,12 +919,12 @@ function buildSummaryMetrics(response, rows) {
     const annualCompliance = totalAnnualFrequency
         ? Math.min(
             100,
-            Math.round(completedVisits * 100 / totalAnnualFrequency)
+            Math.round(completedFrequencyVisits * 100 / totalAnnualFrequency)
         )
         : 0;
 
     return {
-        assignedBranches: rows.length,
+        assignedBranches: entries.filter(entry => !entry.isProspect).length,
         completedVisits,
         annualCompliance,
         scheduledVisits
