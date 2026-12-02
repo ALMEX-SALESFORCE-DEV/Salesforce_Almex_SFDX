@@ -623,6 +623,10 @@ export default class AgendaCalendar extends LightningElement {
         this.syncActivityModalViewport();
         // Los textarea nativos usan la propiedad .value, también durante el dictado.
         this.syncNotesInputValue();
+        const activitySelect = this.template.querySelector('[data-element="activity-type"]');
+        if (activitySelect && activitySelect.value !== this.activityForm.activity) {
+            activitySelect.value = this.activityForm.activity || '';
+        }
         if (this.showBranchResults && this.activeBranchIndex >= 0) {
             this.template.querySelector('.branch-result.is-active')?.scrollIntoView?.({ block: 'nearest' });
         }
@@ -1763,6 +1767,9 @@ isDictatingTarget(target) {
         }
 
         this.activityForm = updatedForm;
+        if (fieldName === 'activity' && ['Vacaciones', 'Día no laborable'].includes(fieldValue)) {
+            this.selectActivityTarget('other');
+        }
     }
 
     async handleSaveActivity(event) {
@@ -1899,6 +1906,7 @@ isDictatingTarget(target) {
         try {
             await createAgendaActivity({
                 title,
+                isOtherActivity: this.isOtherTarget,
                 activityType: activity,
                 date: startDate,
                 state,
@@ -2268,6 +2276,14 @@ isDictatingTarget(target) {
         return this.activityTargetType === 'prospect';
     }
 
+    get isOtherTarget() {
+        return this.activityTargetType === 'other';
+    }
+
+    get showActivityLocation() {
+        return !this.isOtherTarget;
+    }
+
     // =========================================================
     // INICIO: INTERFAZ OPCIONAL DE LLAMADA EN SUSTITUCIÓN
     // Se oculta cambiando enableCallReplacementInterface a false.
@@ -2432,6 +2448,12 @@ isDictatingTarget(target) {
 
     get prospectTargetButtonClass() {
         return this.isProspectTarget
+            ? 'activity-target-button is-active'
+            : 'activity-target-button';
+    }
+
+    get otherTargetButtonClass() {
+        return this.isOtherTarget
             ? 'activity-target-button is-active'
             : 'activity-target-button';
     }
@@ -2647,7 +2669,7 @@ isDictatingTarget(target) {
         this.isViewingActivity = true;
         this.activityTargetType = (details.clientId || details.branchId)
             ? 'client'
-            : 'prospect';
+            : details.prospect ? 'prospect' : 'other';
 
         this.activityForm = {
             title: details.activityTitle,
@@ -3131,7 +3153,11 @@ isDictatingTarget(target) {
     }
 
     handleActivityTargetChange(event) {
-        this.activityTargetType = event.currentTarget.dataset.type;
+        this.selectActivityTarget(event.currentTarget.dataset.type);
+    }
+
+    selectActivityTarget(type) {
+        this.activityTargetType = type;
         this.resetClientSelection();
         this.resetBranchSelection();
         this.resetProspectSelection();
@@ -3156,7 +3182,16 @@ isDictatingTarget(target) {
                 callExceptionReason: '',
                 exceptionJustification: ''
             };
-            this.loadProspectLocations();
+            if (this.isProspectTarget) {
+                this.loadProspectLocations();
+            }
+        }
+        if (this.isOtherTarget &&
+            !['Otro', 'Vacaciones', 'Día no laborable'].includes(this.activityForm.activity)) {
+            this.activityForm = { ...this.activityForm, activity: 'Otro' };
+        } else if (!this.isOtherTarget &&
+            ['Vacaciones', 'Día no laborable'].includes(this.activityForm.activity)) {
+            this.activityForm = { ...this.activityForm, activity: '' };
         }
         this.resetProspectLocation();
     }

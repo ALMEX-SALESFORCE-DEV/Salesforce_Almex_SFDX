@@ -328,6 +328,28 @@ public with sharing class ALMEX_AgendaDataController {
         String manualProspectName,
         Id clientId
     ) {
+        return createActivityRecord(title, activityType, activityDate, state, city,
+            prospectId, branchId, followUp, notes, countsTowardFrequency,
+            exceptionJustification, manualProspectName, clientId, false);
+    }
+
+    @AuraEnabled
+    public static Id createOtherActivity(
+        String title, String activityType, Date activityDate, Boolean followUp, String notes
+    ) {
+        if (!new Set<String>{'Otro', 'Vacaciones', 'Día no laborable'}.contains(activityType)) {
+            throw new AuraHandledException('Selecciona Otro, Vacaciones o Día no laborable.');
+        }
+        return createActivityRecord(title, activityType, activityDate, null, null,
+            null, null, followUp, notes, false, null, null, null, true);
+    }
+
+    private static Id createActivityRecord(
+        String title, String activityType, Date activityDate, String state, String city,
+        Id prospectId, Id branchId, Boolean followUp, String notes,
+        Boolean countsTowardFrequency, String exceptionJustification,
+        String manualProspectName, Id clientId, Boolean isOtherActivity
+    ) {
         if (String.isBlank(title)) {
             throw new AuraHandledException('El título es obligatorio.');
         }
@@ -367,7 +389,7 @@ public with sharing class ALMEX_AgendaDataController {
             );
         }
 
-        if (isClientActivity == isProspectActivity) {
+        if (!isOtherActivity && isClientActivity == isProspectActivity) {
             throw new AuraHandledException(
                 'Debes seleccionar un cliente o un prospecto, pero no ambos.'
             );
@@ -452,7 +474,7 @@ public with sharing class ALMEX_AgendaDataController {
                 activityCity = String.isBlank(city) ? null : city.trim();
             }
             validateActivityClient(currentUser, selectedClientId);
-        } else {
+        } else if (isProspectActivity) {
             if (branchId != null) {
                 throw new AuraHandledException(
                     'Una actividad de prospecto no puede tener una sucursal asignada.'
@@ -504,10 +526,7 @@ public with sharing class ALMEX_AgendaDataController {
             Estatus__c = 'Programada'
         );
 
-        Database.SaveResult result = Database.insert(
-            activityRecord,
-            AccessLevel.USER_MODE
-        );
+        Database.SaveResult result = insertActivityWithScopedClient(activityRecord);
 
         validateSaveResult(result);
 
@@ -675,10 +694,7 @@ public with sharing class ALMEX_AgendaDataController {
 
         validateSaveResult(updateResult);
 
-        Database.SaveResult insertResult = Database.insert(
-            newActivity,
-            AccessLevel.USER_MODE
-        );
+        Database.SaveResult insertResult = insertActivityWithScopedClient(newActivity);
 
         validateSaveResult(insertResult);
 
@@ -1144,6 +1160,31 @@ public with sharing class ALMEX_AgendaDataController {
         }
     }
 
+    private static Database.SaveResult insertActivityWithScopedClient(Actividad_de_Agenda__c activity) {
+        if (activity.Cliente__c != null) {
+            Id clientId = activity.Cliente__c;
+            Id currentUserId = UserInfo.getUserId();
+            List<UserRecordAccess> access = [
+                SELECT RecordId, HasReadAccess FROM UserRecordAccess
+                WHERE UserId = :currentUserId AND RecordId = :clientId
+            ];
+            if (access.isEmpty() || !access[0].HasReadAccess) {
+                // La excepción permite asociar solo el cliente de una sucursal
+                // propia. No concede acceso a Account ni a sucursales ajenas.
+                List<Sucursal__c> ownedBranches = [
+                    SELECT Id FROM Sucursal__c
+                    WHERE OwnerId = :currentUserId AND Cuenta__c = :clientId
+                    WITH USER_MODE LIMIT 1
+                ];
+                if (ownedBranches.isEmpty()) {
+                    throw new AuraHandledException('El cliente seleccionado no está disponible para el usuario actual.');
+                }
+                return new AssignedBranchClientCatalog().insertOwnedActivity(activity);
+            }
+        }
+        return Database.insert(activity, AccessLevel.USER_MODE);
+    }
+
     @AuraEnabled(cacheable=true)
     public static List<Sucursal__c> searchManagementBranches(
         String searchTerm
@@ -1333,8 +1374,8 @@ public with sharing class ALMEX_AgendaDataController {
     private static List<Account> queryActivityClients(User currentUser, String searchTerm, Id clientId) {
         List<String> conditions = new List<String>();
         Map<String, Object> binds = new Map<String, Object>();
+        Set<Id> assignedClientIds = new Set<Id>();
         if (!hasManagementAccess(currentUser)) {
-            Set<Id> assignedClientIds = new Set<Id>();
             Id ownerId = currentUser.Id;
             for (Sucursal__c branch : [
                 SELECT Cuenta__c FROM Sucursal__c
@@ -1365,7 +1406,68 @@ public with sharing class ALMEX_AgendaDataController {
             clientQuery += ' WHERE ' + String.join(conditions, ' AND ');
         }
         clientQuery += ' ORDER BY Name, Id LIMIT 8';
-        return Database.queryWithBinds(clientQuery, binds, AccessLevel.USER_MODE);
+        List<Account> readableClients = Database.queryWithBinds(clientQuery, binds, AccessLevel.USER_MODE);
+        if (assignedClientIds.isEmpty()) {
+            return readableClients;
+        }
+        // Excepción exclusiva del catálogo de Agendas: el propietario de una
+        // sucursal puede seleccionar a su cliente, aunque Account sea privado.
+        // No crea AccountShare ni modifica perfiles o permisos generales.
+        if (!Account.SObjectType.getDescribe().isAccessible() ||
+            !Account.Name.getDescribe().isAccessible()) {
+            throw new AuraHandledException('No tienes permiso para consultar nombres de clientes.');
+        }
+        Set<Id> catalogClientIds = new Set<Id>(assignedClientIds);
+        for (Account readableClient : readableClients) {
+            catalogClientIds.add(readableClient.Id);
+        }
+        return new AssignedBranchClientCatalog().queryNames(catalogClientIds, searchTerm, clientId);
+    }
+
+    // La elevación está aislada y privada. Solo expone Id/Name de clientes cuya
+    // sucursal pertenece a la sesión, o que la consulta USER_MODE ya autorizó.
+    private without sharing class AssignedBranchClientCatalog {
+        Database.SaveResult insertOwnedActivity(Actividad_de_Agenda__c activity) {
+            if (activity.Id != null || activity.Ejecutivo__c != UserInfo.getName()) {
+                throw new AuraHandledException('No puedes crear esta actividad para otro usuario.');
+            }
+            // Se preservan CRUD y FLS aunque la vinculación a Account necesite
+            // modo sistema. El folio autonumérico clonado nunca se reutiliza.
+            SObjectAccessDecision decision = Security.stripInaccessible(
+                AccessType.CREATABLE, new List<Actividad_de_Agenda__c>{activity}
+            );
+            Set<String> removed = decision.getRemovedFields().get('Actividad_de_Agenda__c');
+            if (removed != null) {
+                removed.remove('Name');
+                if (!removed.isEmpty()) {
+                    throw new AuraHandledException('No tienes permisos para todos los campos de la actividad.');
+                }
+            }
+            Actividad_de_Agenda__c safeActivity = (Actividad_de_Agenda__c) decision.getRecords()[0];
+            safeActivity.OwnerId = UserInfo.getUserId();
+            return Database.insert(safeActivity, AccessLevel.SYSTEM_MODE);
+        }
+
+        List<Account> queryNames(Set<Id> clientIds, String searchTerm, Id clientId) {
+            List<String> conditions = new List<String>{'Id IN :clientIds'};
+            Map<String, Object> binds = new Map<String, Object>{'clientIds' => clientIds};
+            if (clientId != null) {
+                conditions.add('Id = :clientId');
+                binds.put('clientId', clientId);
+            }
+            if (!String.isBlank(searchTerm)) {
+                List<String> tokens = searchTerm.split('\\s+');
+                for (Integer index = 0; index < Math.min(tokens.size(), 6); index++) {
+                    String key = 'catalogToken' + index;
+                    conditions.add('Name LIKE :' + key);
+                    binds.put(key, '%' + tokens[index] + '%');
+                }
+            }
+            return Database.queryWithBinds(
+                'SELECT Id, Name FROM Account WHERE ' + String.join(conditions, ' AND ') +
+                ' ORDER BY Name, Id LIMIT 8', binds, AccessLevel.SYSTEM_MODE
+            );
+        }
     }
 
     @AuraEnabled(cacheable=true)

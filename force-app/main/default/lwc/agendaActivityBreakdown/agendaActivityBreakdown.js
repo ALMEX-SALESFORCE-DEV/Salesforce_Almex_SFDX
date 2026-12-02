@@ -637,6 +637,16 @@ export default class AgendaActivityBreakdown extends LightningElement {
                 pillStyle,
                 iconStyle: `${iconBase}background:#4f86d9;`
             },
+            Vacaciones: {
+                iconName: 'utility:world',
+                pillStyle,
+                iconStyle: `${iconBase}background:#0f766e;`
+            },
+            'Día no laborable': {
+                iconName: 'utility:event',
+                pillStyle,
+                iconStyle: `${iconBase}background:#64748b;`
+            },
             Otro: {
                 iconName: 'utility:bookmark',
                 pillStyle,
@@ -804,6 +814,8 @@ export default class AgendaActivityBreakdown extends LightningElement {
             'Llamada',
             'Reunión Teams',
             'Seguimiento',
+            'Vacaciones',
+            'Día no laborable',
             'Otro'
         ];
 
@@ -1608,7 +1620,7 @@ export default class AgendaActivityBreakdown extends LightningElement {
                 ? 'Cliente'
                 : prospect
                     ? 'Prospecto'
-                    : '',
+                    : 'Otro',
             branchId: record.Sucursal__c || '',
             branchName: record.Sucursal__r?.Name || record.manualBranchName || '',
             state: resolveMexicanState(record.Estado__c),

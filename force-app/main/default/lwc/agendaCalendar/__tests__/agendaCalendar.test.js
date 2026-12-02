@@ -132,6 +132,77 @@ describe('Mis actividades y resolución de seguimiento', () => {
         jest.clearAllMocks();
     });
 
+    it('permite Otro sin cliente, prospecto, sucursal ni ubicación y conserva los campos generales', async () => {
+        const element = await openMyActivities([]);
+        element.shadowRoot.querySelector('.new-activity-button').click();
+        await flush();
+        fillNewActivity(element);
+        element.shadowRoot.querySelector('[data-type="other"]').click();
+        await flush();
+        expect(element.shadowRoot.querySelector('[data-type="other"]').getAttribute('aria-pressed')).toBe('true');
+        expect(element.shadowRoot.querySelector('[data-element="activity-type"]').value).toBe('Otro');
+        for (const selector of ['.client-picker', '.prospect-picker', '.branch-picker', '[name="state"]', '[name="city"]']) {
+            expect(element.shadowRoot.querySelector(`.activity-form ${selector}`)).toBeNull();
+        }
+        expect(element.shadowRoot.querySelector('[name="title"]')).not.toBeNull();
+        expect(element.shadowRoot.querySelector('[name="startDate"]')).not.toBeNull();
+        element.shadowRoot.querySelector('.activity-form').dispatchEvent(new CustomEvent('submit', { cancelable: true }));
+        await flush();
+        expect(createAgendaActivity).toHaveBeenCalledWith(expect.objectContaining({
+            isOtherActivity: true, activityType: 'Otro', clientId: null, branchId: null,
+            prospectId: null, manualProspectName: null, state: '', city: '', countsTowardFrequency: false
+        }));
+    });
+
+    it.each(['Vacaciones', 'Día no laborable'])('al elegir %s activa Otro y elimina el cliente previamente seleccionado', async (activityType) => {
+        const element = await openMyActivities([]);
+        element.shadowRoot.querySelector('.new-activity-button').click();
+        await flush();
+        await selectClient(element);
+        await selectBranch(element);
+        fillNewActivity(element);
+        const select = element.shadowRoot.querySelector('[data-element="activity-type"]');
+        select.value = activityType;
+        select.dispatchEvent(new CustomEvent('change'));
+        await flush();
+        expect(select.value).toBe(activityType);
+        expect(element.shadowRoot.querySelector('.branch-picker')).toBeNull();
+        element.shadowRoot.querySelector('.activity-form').dispatchEvent(new CustomEvent('submit', { cancelable: true }));
+        await flush();
+        expect(createAgendaActivity).toHaveBeenCalledWith(expect.objectContaining({
+            activityType, isOtherActivity: true, clientId: null, branchId: null, state: '', city: ''
+        }));
+    });
+
+    it('al regresar de vacaciones a Cliente vuelve a exigir seleccionar una cuenta', async () => {
+        const element = await openMyActivities([]);
+        element.shadowRoot.querySelector('.new-activity-button').click();
+        await flush();
+        const select = element.shadowRoot.querySelector('[data-element="activity-type"]');
+        select.value = 'Vacaciones';
+        select.dispatchEvent(new CustomEvent('change'));
+        await flush();
+        element.shadowRoot.querySelector('[data-type="client"]').click();
+        await flush();
+        expect(select.value).toBe('');
+        expect(element.shadowRoot.querySelector('.client-picker')).not.toBeNull();
+        fillNewActivity(element);
+        element.shadowRoot.querySelector('.activity-form').dispatchEvent(new CustomEvent('submit', { cancelable: true }));
+        await flush();
+        expect(createAgendaActivity).not.toHaveBeenCalled();
+    });
+
+    it('al abrir el detalle de vacaciones no lo presenta como prospecto ni muestra ubicación vacía', async () => {
+        const vacation = { ...record('vacacion', 'Programada'), Tipo_de_actividad__c: 'Vacaciones', Prospecto__c: null };
+        const element = await openMyActivities([vacation]);
+        element.shadowRoot.querySelector('.activity-subject-button').click();
+        await flush();
+        expect(element.shadowRoot.querySelector('[data-element="activity-type"]').value).toBe('Vacaciones');
+        expect(element.shadowRoot.querySelector('input[id^="activity-prospect-view"]')).toBeNull();
+        expect(element.shadowRoot.querySelector('.activity-form [name="state"]')).toBeNull();
+        expect(element.shadowRoot.querySelector('.activity-form [name="city"]')).toBeNull();
+    });
+
     it('incluye y cuenta únicamente programadas y conserva la original en Todas como historial', async () => {
         const element = await openMyActivities([
             record('programada', 'Programada'), record('reagendada', 'Reagendada'),

@@ -1190,6 +1190,101 @@ private class ALMEX_AgendaDataControllerTest {
     }
 
     @IsTest
+    static void otherActivitiesDoNotRequireCommercialOrLocationFields() {
+        Test.startTest();
+        for (String activityType : new List<String>{'Otro', 'Vacaciones', 'Día no laborable'}) {
+            Id activityId = ALMEX_AgendaDataController.createOtherActivity(
+                'Actividad personal ' + activityType, activityType, Date.today().addDays(1),
+                false, 'Nota opcional.'
+            );
+            Actividad_de_Agenda__c detail = ALMEX_AgendaDataController.getActivityDetail(activityId);
+            System.assertEquals(activityType, detail.Tipo_de_actividad__c);
+            System.assertEquals(null, detail.Cliente__c);
+            System.assertEquals(null, detail.Sucursal__c);
+            System.assertEquals(null, detail.Prospecto__c);
+            System.assertEquals(null, detail.Estado__c);
+            System.assertEquals(null, detail.Ciudad__c);
+            System.assertEquals(false, detail.Cuenta_para_frecuencia__c);
+            System.assertEquals(UserInfo.getName(), detail.Ejecutivo__c);
+            Id replacement = ALMEX_AgendaDataController.rescheduleActivity(
+                activityId, Date.today().addDays(3), 'Cambio de fecha.'
+            );
+            ALMEX_AgendaDataController.completeActivity(replacement, null);
+            System.assertEquals('Completada',
+                ALMEX_AgendaDataController.getActivityDetail(replacement).Estatus__c);
+        }
+        Boolean rejectedCommercialType = false;
+        try {
+            ALMEX_AgendaDataController.createOtherActivity('Sin cliente', 'Visita', Date.today(), false, null);
+        } catch (AuraHandledException expected) {
+            rejectedCommercialType = true;
+        }
+        System.assert(rejectedCommercialType, 'Otro no debe omitir las validaciones de una visita comercial.');
+        Test.stopTest();
+    }
+
+    @IsTest
+    static void ownBranchMakesItsPrivateClientSelectableOnlyInsideAgendas() {
+        Id originalOwner = UserInfo.getUserId();
+        User seller = createBranchAccessTestUser(false, 'privcli');
+        insert seller;
+        Account privateClient = new Account(Name = 'Cliente privado de sucursal asignada', OwnerId = originalOwner);
+        Account unrelatedClient = new Account(Name = 'Cliente privado sin sucursal asignada', OwnerId = originalOwner);
+        Sucursal__c assignedBranch;
+        System.runAs(new User(Id = originalOwner)) {
+            insert as system new List<Account>{privateClient, unrelatedClient};
+            assignedBranch = new Sucursal__c(Name = 'Sucursal asignada con cliente privado', Cuenta__c = privateClient.Id);
+            insert as system assignedBranch;
+            assignedBranch.OwnerId = seller.Id;
+            update as system assignedBranch;
+        }
+        System.runAs(seller) {
+            System.assertEquals(0, [SELECT Id FROM Account WHERE Id = :privateClient.Id WITH USER_MODE].size(),
+                'La prueba debe representar una Cuenta que Salesforce no comparte con el vendedor.');
+            Test.startTest();
+            List<Account> clients = ALMEX_AgendaDataController.searchActivityClients('Cliente privado de sucursal');
+            System.assertEquals(1, clients.size());
+            System.assertEquals(privateClient.Id, clients[0].Id);
+            System.assertEquals(new Set<String>{'Id', 'Name'}, clients[0].getPopulatedFieldsAsMap().keySet(),
+                'El catálogo no debe exponer otros campos de la Cuenta privada.');
+            System.assertEquals(0,
+                ALMEX_AgendaDataController.searchActivityClients('Cliente privado sin sucursal').size());
+            List<Sucursal__c> branches = ALMEX_AgendaDataController.getActivityClientBranches(privateClient.Id);
+            System.assertEquals(1, branches.size());
+            System.assertEquals(assignedBranch.Id, branches[0].Id);
+            Id activityId = ALMEX_AgendaDataController.createActivity(
+                'Visita a mi sucursal con cliente privado', 'Visita', Date.today().addDays(1),
+                null, null, null, assignedBranch.Id, false, 'Acuerdos.', true, null, null, privateClient.Id
+            );
+            ALMEX_AgendaDataController.updateActivityDetails(activityId, false, 'Notas actualizadas.', null);
+            Id replacement = ALMEX_AgendaDataController.rescheduleActivity(
+                activityId, Date.today().addDays(2), 'Cambio de fecha.'
+            );
+            ALMEX_AgendaDataController.completeActivity(replacement, null);
+            System.assertEquals(privateClient.Id,
+                ALMEX_AgendaDataController.getActivityDetail(replacement).Cliente__c);
+            Id clientOnlyActivity = ALMEX_AgendaDataController.createActivity(
+                'Reunión con el cliente de mi sucursal', 'Reunión Teams', Date.today().addDays(1),
+                null, null, null, null, false, null, false, null, null, privateClient.Id
+            );
+            ALMEX_AgendaDataController.cancelActivity(clientOnlyActivity, 'Cambio de planes.');
+            System.assertEquals(null,
+                ALMEX_AgendaDataController.getActivityDetail(clientOnlyActivity).Sucursal__c);
+            System.assertEquals(0, [SELECT Id FROM Account WHERE Id = :privateClient.Id WITH USER_MODE].size(),
+                'Usar Agendas no debe conceder lectura global sobre la Cuenta.');
+            assignedBranch.OwnerId = originalOwner;
+            update as system assignedBranch;
+            System.assertEquals(0,
+                ALMEX_AgendaDataController.searchActivityClients('Cliente privado de sucursal').size(),
+                'La excepción se revoca si ya no tiene una sucursal asignada de ese cliente.');
+            Test.stopTest();
+        }
+        System.assertEquals(0, [SELECT COUNT() FROM AccountShare
+            WHERE AccountId = :privateClient.Id AND UserOrGroupId = :seller.Id],
+            'Agendas no debe crear comparticiones de Cuentas.');
+    }
+
+    @IsTest
     static void managementUsesStoredClientIncludingActivitiesWithoutBranch() {
         User manager = createBranchAccessTestUser(true, 'clihist');
         insert manager;

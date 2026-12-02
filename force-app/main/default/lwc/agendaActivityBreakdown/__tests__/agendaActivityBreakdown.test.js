@@ -493,6 +493,20 @@ describe("Consulta de actividades: filtros múltiples asíncronos", () => {
     expect(getManagementActivities).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['Vacaciones', 'Día no laborable'])('permite filtrar %s y lo presenta como Otro sin relación comercial', async (activityType) => {
+    getManagementActivities.mockResolvedValue({ ...page(), totalRecords: 1, records: [{
+      ...record('no-comercial', 'Descanso'), Tipo_de_actividad__c: activityType
+    }] });
+    const element = await mount();
+    check(element, 'activityTypes', activityType);
+    await apply();
+    expect(getManagementActivities).toHaveBeenLastCalledWith(expect.objectContaining({ activityTypes: [activityType] }));
+    const rows = root(element).querySelector('c-activity-breakdown-datatable').data;
+    expect(rows[0].activityType).toBe(activityType);
+    expect(rows[0].partyType).toBe('Otro');
+    expect(rows[0].partyName).toBe('');
+  });
+
   it('muestra Cliente guardado, no la Cuenta actual de la sucursal', async () => {
     getManagementActivities.mockResolvedValue({ ...page(), totalRecords: 1, records: [{
       ...record('visita', 'Visita'), Cliente__c: '001original', Cliente__r: { Name: 'Cliente guardado' },

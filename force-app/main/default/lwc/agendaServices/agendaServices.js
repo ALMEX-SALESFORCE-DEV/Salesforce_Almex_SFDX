@@ -1,4 +1,5 @@
 import createActivityApex from '@salesforce/apex/ALMEX_AgendaDataController.createActivity';
+import createOtherActivityApex from '@salesforce/apex/ALMEX_AgendaDataController.createOtherActivity';
 import completeActivityApex from '@salesforce/apex/ALMEX_AgendaDataController.completeActivity';
 import updateActivityDetailsApex from '@salesforce/apex/ALMEX_AgendaDataController.updateActivityDetails';
 import cancelActivityApex from '@salesforce/apex/ALMEX_AgendaDataController.cancelActivity';
@@ -35,6 +36,15 @@ function normalizeActivityRecord(record) {
 }
 
 export function createAgendaActivity(formData) {
+    if (formData.isOtherActivity) {
+        return runApex(createOtherActivityApex, {
+            title: formData.title,
+            activityType: formData.activityType,
+            activityDate: formData.date,
+            followUp: Boolean(formData.followUp),
+            notes: String(formData.notes || '').trim() || null
+        });
+    }
     const manualBranchName = formData.clientId && !formData.branchId
         ? String(formData.manualBranchName || '').replace(/[\r\n]+/g, ' ').trim()
         : '';
