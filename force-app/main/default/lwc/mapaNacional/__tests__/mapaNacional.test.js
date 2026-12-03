@@ -98,6 +98,223 @@ afterEach(() => {
 });
 
 describe("Mapa, indicadores y tablas con el mismo alcance", () => {
+  it("Todos incluye propuestas y registros históricos sin tipo; Contrato y Spot los excluyen", async () => {
+    const element = await mount([
+      record("contrato"),
+      record("spot", { Tipo_operacion_comercial__c: "Spot" }),
+      record("propuesta", { Tipo_operacion_comercial__c: "Propuesta" }),
+      record("historico", { Tipo_operacion_comercial__c: null })
+    ]);
+    await glucosa(element);
+    expect(table(element, "city").data).toHaveLength(4);
+    await choose(element, '[name="commercialOperationFilter"]', "Contrato");
+    expect(table(element, "city").data.map((row) => row.operationType)).toEqual(
+      ["Contrato"]
+    );
+    await choose(element, '[name="commercialOperationFilter"]', "Spot");
+    expect(table(element, "city").data.map((row) => row.operationType)).toEqual(
+      ["Spot"]
+    );
+    await choose(element, '[name="commercialOperationFilter"]', "ALL");
+    expect(table(element, "city").data).toHaveLength(4);
+    expect(table(element, "history").data).toHaveLength(1);
+  });
+
+  it("un año sin registros de la operación seleccionada queda vacío sin mostrar otras operaciones", async () => {
+    const element = await mount();
+    await glucosa(element);
+    await choose(element, '[name="commercialOperationFilter"]', "Spot");
+    await choose(element, '[name="periodFilterYear"]', "2027");
+    expect(table(element, "city").data).toEqual([]);
+    expect(table(element, "state").data).toEqual([]);
+    expect(
+      element.shadowRoot.querySelector(".stat-card-price .stat-value")
+        .textContent
+    ).toBe("—");
+    expect(table(element, "history").data).toHaveLength(1);
+    expect(table(element, "history").data[0].operationType).toBe("Propuesta");
+  });
+
+  it("el filtro de operación se conserva al cambiar de producto sin mezclar registros del producto anterior", async () => {
+    const element = await mount();
+    await glucosa(element);
+    await choose(element, '[name="commercialOperationFilter"]', "Spot");
+    await choose(element, ".product-select", "Almidón");
+    expect(
+      element.shadowRoot.querySelector('[name="commercialOperationFilter"]')
+        .value
+    ).toBe("Spot");
+    expect(table(element, "city").data).toEqual([]);
+    await choose(element, '[name="commercialOperationFilter"]', "Contrato");
+    expect(table(element, "city").data).toHaveLength(1);
+    expect(table(element, "city").data[0]).toMatchObject({
+      product: "Almidón",
+      subproduct: "Granel",
+      shipmentSize: "3 Ton"
+    });
+  });
+
+  it("conserva un proveedor que tiene datos en ambas operaciones al alternar Contrato y Spot", async () => {
+    const element = await mount([
+      record("contrato", { Proveedor__c: "ALMEX", Precio_producto__c: 700 }),
+      record("spot", {
+        Proveedor__c: "ALMEX",
+        Tipo_operacion_comercial__c: "Spot",
+        Precio_producto__c: 750
+      })
+    ]);
+    await glucosa(element);
+    await choose(element, '[name="providerFilter"]', "ALMEX");
+    for (const [operation, price] of [
+      ["Contrato", 700],
+      ["Spot", 750]
+    ]) {
+      await choose(element, '[name="commercialOperationFilter"]', operation);
+      expect(
+        element.shadowRoot.querySelector('[name="providerFilter"]').value
+      ).toBe("ALMEX");
+      expect(table(element, "city").data).toHaveLength(1);
+      expect(table(element, "city").data[0]).toMatchObject({
+        operationType: operation,
+        price
+      });
+    }
+    expect(getPrices).toHaveBeenCalledTimes(1);
+    expect(getExchangeRate).toHaveBeenCalledTimes(1);
+  });
+
+  it("el historial conserva proveedores exclusivos de propuestas aunque el mapa esté filtrado por Spot", async () => {
+    const element = await mount([
+      ...fixtures,
+      record("propuesta-exclusiva", {
+        Tipo_operacion_comercial__c: "Propuesta",
+        Proveedor__c: "Cargill"
+      })
+    ]);
+    await glucosa(element);
+    await choose(element, '[name="periodFilterYear"]', "2026");
+    await choose(element, '[name="commercialOperationFilter"]', "Spot");
+    const historyProviders = [
+      ...element.shadowRoot.querySelector('[name="historyProvider"]').options
+    ].map((option) => option.value);
+    expect(historyProviders).toContain("Cargill México");
+    await choose(element, '[name="historyProvider"]', "Cargill México");
+    expect(table(element, "history").data).toHaveLength(1);
+    expect(table(element, "history").data[0]).toMatchObject({
+      provider: "Cargill México",
+      operationType: "Propuesta"
+    });
+    expect(table(element, "city").data.map((row) => row.operationType)).toEqual(
+      ["Spot"]
+    );
+  });
+
+  it("rechaza valores de operación que no ofrece el selector sin cambiar los resultados vigentes", async () => {
+    const element = await mount();
+    await glucosa(element);
+    await choose(element, '[name="commercialOperationFilter"]', "Contrato");
+    await choose(element, '[name="commercialOperationFilter"]', "Propuesta");
+    expect(table(element, "city").data.map((row) => row.operationType)).toEqual(
+      ["Contrato"]
+    );
+  });
+
+  it.each([
+    ["ALL", ["Contrato", "Spot", "Propuesta"]],
+    ["Contrato", ["Contrato"]],
+    ["Spot", ["Spot"]]
+  ])(
+    "el Excel anual de %s contiene únicamente la operación, producto y año activos",
+    async (operation, expectedOperations) => {
+      global.XLSX = {
+        utils: {
+          book_new: jest.fn(() => ({})),
+          aoa_to_sheet: jest.fn(() => ({})),
+          book_append_sheet: jest.fn()
+        },
+        writeFile: jest.fn()
+      };
+      const element = await mount();
+      await glucosa(element);
+      await choose(element, '[name="periodFilterYear"]', "2026");
+      await choose(element, '[name="commercialOperationFilter"]', operation);
+      element.shadowRoot
+        .querySelector(".summary-actions lightning-button")
+        .click();
+      await flush();
+      const data = global.XLSX.utils.aoa_to_sheet.mock.calls[0][0];
+      const header = data.find((row) => row.includes("Fecha de registro"));
+      const rows = data.slice(data.indexOf(header) + 1);
+      expect(
+        rows.map((row) => row[header.indexOf("Tipo de operación comercial")])
+      ).toEqual(expectedOperations);
+      expect(
+        rows.every((row) => row[header.indexOf("Producto")] === "Glucosa 43")
+      ).toBe(true);
+      expect(
+        rows.every((row) => row[header.indexOf("Periodo")] === "2026")
+      ).toBe(true);
+      expect(global.XLSX.utils.book_append_sheet).toHaveBeenCalledTimes(1);
+      expect(global.XLSX.utils.book_append_sheet.mock.calls[0][2]).toBe(
+        "Resumen por consumo anual"
+      );
+    }
+  );
+
+  it("filtra Todos, Contrato y Spot de forma consistente en mapa, tablas, indicadores y tendencia", async () => {
+    window.Highcharts = {
+      mapChart: jest.fn(),
+      chart: jest.fn(() => ({ destroy: jest.fn() }))
+    };
+    global.fetch.mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          features: [{ properties: { name: "Jalisco", "hc-key": "mx-ja" } }]
+        })
+    });
+    const element = await mount();
+    await glucosa(element);
+    await choose(element, '[name="periodFilterYear"]', "2026");
+    const selector = '[name="commercialOperationFilter"]';
+    expect(element.shadowRoot.querySelector(selector).value).toBe("ALL");
+    expect(table(element, "city").data).toHaveLength(3);
+    await choose(element, selector, "Contrato");
+    expect(table(element, "city").data.map((row) => row.operationType)).toEqual(
+      ["Contrato"]
+    );
+    expect(table(element, "state").data[0].consumption).toBe(100);
+    expect(window.Highcharts.chart.mock.calls.at(-1)[1].series[0].data).toEqual(
+      [780]
+    );
+    expect(
+      window.Highcharts.mapChart.mock.calls
+        .at(-1)[1]
+        .series.some((s) => s.name.startsWith("Ingredion México"))
+    ).toBe(true);
+    await choose(element, '[name="providerFilter"]', "Ingredion México");
+    await choose(element, selector, "Spot");
+    expect(
+      element.shadowRoot.querySelector('[name="providerFilter"]').value
+    ).toBe("ALL");
+    expect(table(element, "city").data.map((row) => row.operationType)).toEqual(
+      ["Spot"]
+    );
+    expect(table(element, "state").data[0].consumption).toBe(120);
+    expect(window.Highcharts.chart.mock.calls.at(-1)[1].series[0].data).toEqual(
+      [1200]
+    );
+    expect(
+      window.Highcharts.mapChart.mock.calls
+        .at(-1)[1]
+        .series.some((s) => s.name.startsWith("ALMEX"))
+    ).toBe(true);
+    // El histórico sigue siendo de propuestas, aunque el mapa esté en Spot.
+    expect(table(element, "history").data).toHaveLength(1);
+    await choose(element, selector, "ALL");
+    expect(table(element, "city").data).toHaveLength(3);
+  });
+
   it("carga precios y tipo de cambio, y ofrece años reales sin meses", async () => {
     const element = await mount();
     expect(getPrices).toHaveBeenCalledTimes(1);

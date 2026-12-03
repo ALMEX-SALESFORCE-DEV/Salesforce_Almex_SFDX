@@ -33,6 +33,7 @@ export default class MapaNacional extends LightningElement {
     dataLoadError = '';
 
     selectedProvider = 'ALL';
+    selectedCommercialOperation = 'ALL';
     selectedMapProviders = [];
     get selectedCurrency() { return CURRENCIES.USD; }
     get selectedConsumptionType() { return 'A'; }
@@ -70,6 +71,22 @@ export default class MapaNacional extends LightningElement {
 
     matchesPeriod(record) {
         return !this.selectedPeriodYear || getRecordYears(record).includes(Number(this.selectedPeriodYear));
+    }
+
+    get commercialOperationLabel() {
+        return this.selectedCommercialOperation === 'ALL' ? 'Todas las operaciones' : this.selectedCommercialOperation;
+    }
+
+    matchesCommercialOperation(record) {
+        return this.selectedCommercialOperation === 'ALL' ||
+            record.Tipo_operacion_comercial__c === this.selectedCommercialOperation;
+    }
+
+    handleCommercialOperationChange(event) {
+        const value = event.target.value;
+        if (!['ALL', 'Contrato', 'Spot'].includes(value)) return;
+        this.selectedCommercialOperation = value;
+        this.refreshProviderFilteredViews();
     }
 
     get historyContextLabel() {
@@ -153,7 +170,7 @@ export default class MapaNacional extends LightningElement {
     }
 
     get mapSubtitle() {
-        return `Proveedor líder por consumo ${this.consumptionPeriodLabel} en cada estado`;
+        return `Proveedor líder por consumo ${this.consumptionPeriodLabel} en cada estado · ${this.commercialOperationLabel}`;
     }
 
     get averagePriceDisplay() {
@@ -251,7 +268,7 @@ export default class MapaNacional extends LightningElement {
                         price =>
                             price.Nombre_producto__c ===
                                 this.selectedProduct &&
-                            this.matchesPeriod(price)
+                            this.matchesPeriod(price) && this.matchesCommercialOperation(price)
                     )
                     .map(
                         price =>
@@ -735,7 +752,7 @@ export default class MapaNacional extends LightningElement {
     // ==============================
 
     renderedCallback() {
-        for (const [name, value] of [['periodFilterYear', this.selectedPeriodYear], ['providerFilter', this.selectedProvider]]) {
+        for (const [name, value] of [['periodFilterYear', this.selectedPeriodYear], ['providerFilter', this.selectedProvider], ['commercialOperationFilter', this.selectedCommercialOperation]]) {
             const periodSelect = this.template.querySelector(`select[name="${name}"]`);
             if (periodSelect && periodSelect.value !== value) periodSelect.value = value;
         }
@@ -797,7 +814,7 @@ export default class MapaNacional extends LightningElement {
         const result = this.prices.filter(
             price =>
                 price.Nombre_producto__c === this.selectedProduct &&
-                this.matchesPeriod(price)
+                this.matchesPeriod(price) && this.matchesCommercialOperation(price)
         );
 
         const currencyPrefix = this.isUsdSelected ? 'US$' : '$';
@@ -1169,7 +1186,7 @@ export default class MapaNacional extends LightningElement {
 
         const products = new Set(
             this.prices
-                .filter(price => this.matchesPeriod(price) && this.matchesActiveProvider(price))
+                .filter(price => this.matchesPeriod(price) && this.matchesCommercialOperation(price) && this.matchesActiveProvider(price))
                 .map(price => price.Nombre_producto__c)
                 .filter(product => product)
         );
@@ -1253,6 +1270,7 @@ export default class MapaNacional extends LightningElement {
             price =>
                 price.Nombre_producto__c === this.selectedProduct &&
                 this.matchesPeriod(price) &&
+                this.matchesCommercialOperation(price) &&
                 this.matchesActiveProvider(price)
         );
     }
@@ -1694,6 +1712,7 @@ export default class MapaNacional extends LightningElement {
             if (
                 record.Nombre_producto__c !== this.selectedProduct ||
                 !this.matchesPeriod(record) ||
+                !this.matchesCommercialOperation(record) ||
                 !this.matchesActiveProvider(record) ||
                 !recordYears.length
             ) {

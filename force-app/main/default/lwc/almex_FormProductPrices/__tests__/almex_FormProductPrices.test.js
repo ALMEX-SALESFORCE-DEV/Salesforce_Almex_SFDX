@@ -3,6 +3,7 @@ import Form from "c/almex_FormProductPrices";
 import savePrice from "@salesforce/apex/ALMEX_FormPricesController.savePrice";
 import searchAccounts from "@salesforce/apex/ALMEX_FormPricesController.searchAccounts";
 import getBranchesForAccount from "@salesforce/apex/ALMEX_FormPricesController.getBranchesForAccount";
+import { loadScript } from "lightning/platformResourceLoader";
 
 jest.mock(
   "@salesforce/apex/ALMEX_FormPricesController.savePrice",
@@ -152,6 +153,164 @@ afterEach(() => {
 });
 
 describe("Captura comercial", () => {
+  it.each([false, true])(
+    "guarda un proveedor sin ciudad de fabricación; estado capturado: %s",
+    async (withState) => {
+      const element = await mount();
+      await fill(element);
+      await change(element, "supplier", "Ingredion México");
+      const state = element.shadowRoot.querySelector(
+        '[data-location="factoryState"]'
+      );
+      const city = element.shadowRoot.querySelector(
+        '[data-location="factoryCity"]'
+      );
+      expect(state.required).toBeFalsy();
+      expect(city.required).toBeFalsy();
+      if (withState) await selectLocation(element, "factoryState", "Texas");
+      submit(element);
+      await flush();
+      expect(savePrice).toHaveBeenCalledTimes(1);
+      expect(savePrice.mock.calls[0][0].input).toMatchObject({
+        supplier: "Ingredion México",
+        factoryState: withState ? "Texas" : "",
+        factoryCity: ""
+      });
+    }
+  );
+
+  it("la ubicación opcional no admite un estado escrito que no se seleccionó", async () => {
+    const element = await mount();
+    await fill(element);
+    await change(element, "supplier", "Ingredion México");
+    const input = element.shadowRoot.querySelector(
+      '[data-location="factoryState"]'
+    );
+    input.value = "Estado desconocido";
+    input.dispatchEvent(new Event("change"));
+    await flush();
+    submit(element);
+    await flush();
+    expect(savePrice).not.toHaveBeenCalled();
+  });
+
+  it("una ciudad de fabricación fuera del catálogo bloquea el envío aunque sea opcional", async () => {
+    const element = await mount();
+    await fill(element);
+    await change(element, "supplier", "Ingredion México");
+    await selectLocation(element, "factoryState", "Texas");
+    const city = element.shadowRoot.querySelector(
+      '[data-location="factoryCity"]'
+    );
+    city.value = "Ciudad que no está en el catálogo";
+    city.dispatchEvent(new Event("change"));
+    await flush();
+    submit(element);
+    await flush();
+    expect(savePrice).not.toHaveBeenCalled();
+  });
+
+  it("borrar el estado elimina su ciudad dependiente y permite guardar sin ubicación del proveedor", async () => {
+    const element = await mount();
+    await fill(element);
+    await change(element, "supplier", "Ingredion México");
+    await selectLocation(element, "factoryState", "Texas");
+    await selectLocation(element, "factoryCity", "Houston");
+    const state = element.shadowRoot.querySelector(
+      '[data-location="factoryState"]'
+    );
+    state.value = "";
+    state.dispatchEvent(new Event("change"));
+    await flush();
+    expect(
+      element.shadowRoot.querySelector('[data-location="factoryCity"]').disabled
+    ).toBe(true);
+    submit(element);
+    await flush();
+    expect(savePrice).toHaveBeenCalledTimes(1);
+    expect(savePrice.mock.calls[0][0].input).toMatchObject({
+      supplier: "Ingredion México",
+      factoryState: "",
+      factoryCity: "",
+      price: 780,
+      monthlyConsumption: 25
+    });
+  });
+
+  it("cambiar de proveedor no conserva la ubicación del proveedor anterior", async () => {
+    const element = await mount();
+    await fill(element);
+    await change(element, "supplier", "Ingredion México");
+    await selectLocation(element, "factoryState", "Texas");
+    await selectLocation(element, "factoryCity", "Houston");
+    await change(element, "supplier", "Cargill México");
+    expect(
+      element.shadowRoot.querySelector('[data-location="factoryState"]').value
+    ).toBe("");
+    expect(
+      element.shadowRoot.querySelector('[data-location="factoryCity"]').value
+    ).toBe("");
+    submit(element);
+    await flush();
+    expect(savePrice.mock.calls[0][0].input).toMatchObject({
+      supplier: "Cargill México",
+      factoryState: "",
+      factoryCity: ""
+    });
+  });
+
+  it("seleccionar proveedor N/A limpia una ubicación incompleta o inválida", async () => {
+    const element = await mount();
+    await fill(element);
+    await change(element, "supplier", "Ingredion México");
+    const state = element.shadowRoot.querySelector(
+      '[data-location="factoryState"]'
+    );
+    state.value = "Estado desconocido";
+    state.dispatchEvent(new Event("change"));
+    await flush();
+    await change(element, "supplier", "N/A");
+    expect(
+      element.shadowRoot.querySelector('[data-location="factoryState"]')
+    ).toBeNull();
+    submit(element);
+    await flush();
+    expect(savePrice.mock.calls[0][0].input).toMatchObject({
+      supplier: "N/A",
+      factoryState: "",
+      factoryCity: ""
+    });
+  });
+
+  it("hacer opcional la ubicación del proveedor no vuelve opcional la del prospecto", async () => {
+    const element = await mount();
+    await fill(element);
+    element.shadowRoot.querySelector('[data-mode="prospect"]').click();
+    await flush();
+    await change(element, "commercialName", "Prospecto sin ubicación");
+    submit(element);
+    await flush();
+    expect(savePrice).not.toHaveBeenCalled();
+  });
+
+  it("un fallo del recurso de calendario conserva la captura manual válida De–A", async () => {
+    loadScript.mockRejectedValueOnce(new Error("Calendario no disponible"));
+    const element = await mount();
+    await fill(element, "Contrato");
+    element.shadowRoot
+      .querySelector('[data-date-field="contractStartDate"]')
+      .click();
+    await flush();
+    expect(control(element, "contractStartDate").value).toBe("01/01/2026");
+    submit(element);
+    await flush();
+    expect(savePrice.mock.calls[0][0].input).toMatchObject({
+      commercialOperationType: "Contrato",
+      contractStartDate: "2026-01-01",
+      contractEndDate: "2026-12-31"
+    });
+  });
+
   it("solo captura año y consumo anual, con autocompletado del navegador desactivado", async () => {
     const element = await mount();
     expect(control(element, "periodMonth")).toBeNull();
@@ -514,6 +673,42 @@ describe("Captura comercial", () => {
     expect(pickers[0].calendarContainer.style.backgroundColor).toBe(
       "rgb(255, 255, 255)"
     );
+    pickers[0].calendarContainer.style.opacity = "0.2";
+    pickers[0].options.onOpen([], "", pickers[0]);
+    expect(pickers[0].calendarContainer.style.opacity).toBe("1");
+    expect(
+      pickers[0].calendarContainer.style.getPropertyPriority("opacity")
+    ).toBe("important");
+    expect(pickers[0].calendarContainer.style.animation).toBe("none");
+    for (const picker of pickers) {
+      expect(
+        picker.calendarContainer.classList.contains("almex-contract-calendar")
+      ).toBe(true);
+      expect(
+        picker.calendarContainer.style.getPropertyPriority("background-color")
+      ).toBe("important");
+      picker.calendarContainer.style.backgroundColor = "transparent";
+      picker.calendarContainer.style.opacity = "0";
+      picker.calendarContainer.style.animation = "fade-in 1s";
+      picker.options.onOpen([], "", picker);
+      expect(picker.calendarContainer.style.backgroundColor).toBe(
+        "rgb(255, 255, 255)"
+      );
+      expect(picker.calendarContainer.style.opacity).toBe("1");
+      expect(
+        picker.calendarContainer.style.getPropertyPriority("opacity")
+      ).toBe("important");
+      expect(picker.calendarContainer.style.animation).toBe("none");
+    }
+    const vendorBlur = jest.fn();
+    control(element, "contractStartDate").addEventListener("blur", vendorBlur);
+    control(element, "contractStartDate").dispatchEvent(
+      new FocusEvent("blur", {
+        relatedTarget: pickers[0].calendarContainer.querySelector("select")
+      })
+    );
+    expect(vendorBlur).not.toHaveBeenCalled();
+    expect(pickers[0].isOpen).toBe(true);
     pickers[0].options.onChange(
       [new Date(2026, 5, 1)],
       "01/06/2026",
