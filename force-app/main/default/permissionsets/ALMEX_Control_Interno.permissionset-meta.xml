@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <classAccesses>
+        <apexClass>ALMEX_ControlInternoController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <customPermissions>
+        <enabled>true</enabled>
+        <name>ALMEX_Control_Interno</name>
+    </customPermissions>
+    <description>Acceso de solo lectura a Control Interno. Asignar solo a Datos maestros y administradores autorizados.</description>
+    <hasActivationRequired>false</hasActivationRequired>
+    <label>ALMEX Control Interno</label>
+    <tabSettings>
+        <tab>ALMEX_Control_Interno</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
+</PermissionSet>
