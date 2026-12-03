@@ -1,4 +1,5 @@
 import { LightningElement } from "lwc";
+import { NavigationMixin } from "lightning/navigation";
 import getDirectorio from "@salesforce/apex/ALMEX_ControlInternoController.getDirectorio";
 import getConjuntos from "@salesforce/apex/ALMEX_ControlInternoController.getConjuntos";
 import getPermisosObjeto from "@salesforce/apex/ALMEX_ControlInternoController.getPermisosObjeto";
@@ -24,7 +25,7 @@ const preparar = (u) => ({
   listaGrupos: lista(u.groups)
 });
 
-export default class ControlInterno extends LightningElement {
+export default class ControlInterno extends NavigationMixin(LightningElement) {
   cargando = true;
   error;
   personas = [];
@@ -90,6 +91,15 @@ export default class ControlInterno extends LightningElement {
     } catch (e) {
       this.error = e?.body?.message || "No se pudieron cargar permisos.";
     }
+  }
+
+  exportarPdf(event) {
+    this[NavigationMixin.Navigate]({
+      type: "standard__webPage",
+      attributes: {
+        url: `/apex/ALMEX_ControlInternoPdf?seccion=${event.detail.value}`
+      }
+    });
   }
 
   cambiarTodos(event) {

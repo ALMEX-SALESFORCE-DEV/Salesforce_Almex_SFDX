@@ -1,11 +1,26 @@
 <template>
   <lightning-card title="Control Interno" icon-name="standard:user_role">
-    <lightning-button
-            slot="actions"
-            label="Actualizar"
-            onclick={cargar}
-        ></lightning-button>
-        <div class="slds-var-p-horizontal_medium">
+    <div slot="actions">
+      <lightning-button label="Actualizar" onclick={cargar}></lightning-button>
+      <lightning-button-menu
+        label="Exportar PDF"
+        variant="border"
+        icon-name="utility:download"
+        menu-alignment="right"
+        class="slds-var-m-left_x-small"
+        onselect={exportarPdf}
+      >
+        <lightning-menu-item
+          value="personas"
+          label="Personas y permisos por usuario"
+        ></lightning-menu-item>
+        <lightning-menu-item
+          value="objetos"
+          label="Permisos por objeto"
+        ></lightning-menu-item>
+      </lightning-button-menu>
+    </div>
+    <div class="slds-var-p-horizontal_medium">
       <p class="slds-text-color_weak">Solo lectura. {resumen}</p>
       <template lwc:if={error}>
         <p class="slds-text-color_error" role="alert">{error}</p>

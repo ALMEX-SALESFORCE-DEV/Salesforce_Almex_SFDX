@@ -3,6 +3,8 @@
     <types>
         <members>ALMEX_ControlInternoController</members>
         <members>ALMEX_ControlInternoControllerTest</members>
+        <members>ALMEX_ControlInternoPdfController</members>
+        <members>ALMEX_ControlInternoPdfControllerTest</members>
         <name>ApexClass</name>
     </types>
     <types>
@@ -20,6 +22,10 @@
     <types>
         <members>ALMEX_Control_Interno</members>
         <name>PermissionSet</name>
+    </types>
+    <types>
+        <members>ALMEX_ControlInternoPdf</members>
+        <name>ApexPage</name>
     </types>
     <version>67.0</version>
 </Package>
