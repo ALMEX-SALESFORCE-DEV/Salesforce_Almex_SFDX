@@ -550,7 +550,7 @@
                     <template lwc:if={showFactoryLocationFields}>
                         <div class="lookup">
                             <div class="form-field">
-                                <span class="native-field__label" aria-hidden="true"><span aria-hidden="true">*</span> Lugar de fabricación (Estado)</span>
+                                <span class="native-field__label" aria-hidden="true">Lugar de fabricación (Estado) · Opcional</span>
                                 <lightning-input variant="label-hidden"
                                     data-location="factoryState"
                                     type="search"
@@ -561,8 +561,7 @@
                                     onfocus={handleFactoryStateFocus}
                                     onblur={handleLookupBlur}
                                     autocomplete="off"
-                                    disabled={isLocationDisabled}
-                                    required>
+                                    disabled={isLocationDisabled}>
                                 </lightning-input>
                             </div>
                             <template lwc:if={showFactoryStateResults}>
@@ -587,7 +586,7 @@
                     <template lwc:if={showFactoryLocationFields}>
                         <div class="lookup">
                             <div class="form-field">
-                                <span class="native-field__label" aria-hidden="true"><span aria-hidden="true">*</span> Lugar de fabricación (Ciudad)</span>
+                                <span class="native-field__label" aria-hidden="true">Lugar de fabricación (Ciudad) · Opcional</span>
                                 <lightning-input variant="label-hidden"
                                     data-location="factoryCity"
                                     type="search"
@@ -598,8 +597,7 @@
                                     onfocus={handleFactoryCityFocus}
                                     onblur={handleLookupBlur}
                                     autocomplete="off"
-                                    disabled={isFactoryCityDisabled}
-                                    required>
+                                    disabled={isFactoryCityDisabled}>
                                 </lightning-input>
                             </div>
                             <template lwc:if={showFactoryCityResults}>
