@@ -42,9 +42,8 @@ describe("exportar PDF", () => {
     });
     const el = createElement("c-control-interno", { is: ControlInterno });
     document.body.appendChild(el);
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    // Espera a que termine la carga y se vuelva a pintar
+    await new Promise((r) => setTimeout(r, 0));
     el.shadowRoot
       .querySelector("lightning-button-menu")
       .dispatchEvent(
