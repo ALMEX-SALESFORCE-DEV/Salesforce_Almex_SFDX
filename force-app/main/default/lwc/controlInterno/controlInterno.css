@@ -1,0 +1,49 @@
+.rejilla {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.caja {
+  border: 1px solid #c9c9c9;
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.5rem;
+}
+.titulo,
+summary {
+  font-weight: 700;
+  cursor: default;
+}
+summary {
+  cursor: pointer;
+}
+small {
+  font-weight: 400;
+  margin-left: 0.5rem;
+}
+.persona {
+  border: 1px solid #c9c9c9;
+  border-left: 4px solid #0b5cab;
+  border-radius: 0.25rem;
+  padding: 0.4rem 0.75rem;
+  margin-top: 0.4rem;
+}
+.persona span {
+  display: block;
+  font-size: 0.8125rem;
+}
+.oculta {
+  opacity: 0.6;
+  border-style: dashed;
+}
+.nota {
+  color: #8c4b02;
+  font-weight: 700;
+}
+.tabla {
+  overflow-x: auto;
+}
+.tabla td {
+  white-space: normal;
+}
