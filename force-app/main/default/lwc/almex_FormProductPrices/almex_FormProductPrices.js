@@ -380,18 +380,26 @@ export default class AlmexFormPrices extends LightningElement {
                 // Ignore that retargeted host; the form closes calendars on real outside interactions.
                 ignoredFocusElements: [this.hostElement],
                 position: instance => this.positionContractCalendar(field, instance),
+                onOpen: (_dates, _text, instance) => this.styleContractCalendarSurface(instance),
                 onChange: (dates, text, instance) => {
                     this.contractDateText = { ...this.contractDateText, [field]: text };
                     this.form = { ...this.form, [field]: dates[0] ? instance.formatDate(dates[0], 'Y-m-d') : '' };
                     input.setCustomValidity('');
                 }
             });
-            picker.calendarContainer.classList.add('almex-contract-calendar');
-            // La librería crea este nodo fuera del CSS scoped de LWC.
-            // La superficie debe ser opaca aunque los estilos globales cambien.
-            picker.calendarContainer.style.setProperty('background-color', '#ffffff', 'important');
+            this.styleContractCalendarSurface(picker);
             this.datePickers.set(field, picker);
         });
+    }
+
+    styleContractCalendarSurface(picker) {
+        const surface = picker.calendarContainer;
+        surface.classList.add('almex-contract-calendar');
+        // Flatpickr anima la opacidad de todo el calendario, incluido el fondo.
+        // Mantenerlo blanco y opaco desde el primer frame, también al reabrir.
+        surface.style.setProperty('background-color', '#ffffff', 'important');
+        surface.style.setProperty('opacity', '1', 'important');
+        surface.style.setProperty('animation', 'none', 'important');
     }
 
     handleContractDateInput(event) {
@@ -1360,11 +1368,12 @@ export default class AlmexFormPrices extends LightningElement {
                 message: 'Selecciona un municipio de la lista.'
             },
             factoryState: {
-                valid: this.stateOptions.some((option) => option.value === this.form.factoryState),
+                valid: !String(this.factoryStateSearch || '').trim() ||
+                    this.stateOptions.some((option) => option.value === this.form.factoryState),
                 message: 'Selecciona un estado de fabricación de la lista.'
             },
             factoryCity: {
-                valid: this.factoryCityOptions.some(
+                valid: !String(this.factoryCitySearch || '').trim() || this.factoryCityOptions.some(
                     (option) => option.value === this.form.factoryCity
                 ),
                 message: 'Selecciona una ciudad de fabricación de la lista.'
