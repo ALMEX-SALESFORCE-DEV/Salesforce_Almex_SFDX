@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Package xmlns="http://soap.sforce.com/2006/04/metadata">
+    <types>
+        <members>ALMEX_ControlInternoController</members>
+        <members>ALMEX_ControlInternoControllerTest</members>
+        <members>ALMEX_ControlInternoPdfController</members>
+        <members>ALMEX_ControlInternoPdfControllerTest</members>
+        <name>ApexClass</name>
+    </types>
+    <types>
+        <members>ALMEX_Control_Interno</members>
+        <name>CustomPermission</name>
+    </types>
+    <types>
+        <members>ALMEX_Control_Interno</members>
+        <name>CustomTab</name>
+    </types>
+    <types>
+        <members>controlInterno</members>
+        <name>LightningComponentBundle</name>
+    </types>
+    <types>
+        <members>ALMEX_Control_Interno</members>
+        <name>PermissionSet</name>
+    </types>
+    <types>
+        <members>ALMEX_ControlInternoPdf</members>
+        <name>ApexPage</name>
+    </types>
+    <version>67.0</version>
+</Package>

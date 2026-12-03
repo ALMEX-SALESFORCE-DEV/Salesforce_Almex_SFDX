@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomPermission xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Permite consultar en Control Interno la jerarquía y los permisos de los usuarios.</description>
+    <isLicensed>false</isLicensed>
+    <label>ALMEX Control Interno</label>
+</CustomPermission>
