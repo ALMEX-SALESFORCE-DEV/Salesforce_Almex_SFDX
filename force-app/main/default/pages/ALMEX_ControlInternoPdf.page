@@ -1,0 +1,96 @@
+<apex:page
+    controller="ALMEX_ControlInternoPdfController"
+    renderAs="pdf"
+    readOnly="true"
+    showHeader="false"
+    standardStylesheets="false"
+    applyHtmlTag="false"
+    applyBodyTag="false"
+>
+    <html>
+        <head>
+            <meta charset="UTF-8" />
+            <style>
+                @page { size: A4 landscape; margin: 12mm; }
+                body { font-family: 'Arial Unicode MS', sans-serif; font-size: 9px; }
+                h1 { font-size: 16px; margin: 0; }
+                h2 { font-size: 12px; page-break-after: avoid; }
+                table { width: 100%; border-collapse: collapse; -fs-table-paginate: paginate; }
+                th, td { border: 1px solid #bbbbbb; padding: 3px 5px; text-align: left; vertical-align: top; }
+                thead th { background: #e4e9f1; }
+                tr { page-break-inside: avoid; }
+            </style>
+        </head>
+        <body>
+            <h1>Control Interno</h1>
+            <p>Salesforce {!$Organization.Name}. Generado el {!generado} por {!$User.FirstName} {!$User.LastName}.</p>
+
+            <apex:outputPanel rendered="{!NOT(ISBLANK(error))}" layout="block">
+                <p>{!error}</p>
+            </apex:outputPanel>
+
+            <apex:outputPanel rendered="{!AND(ISBLANK(error), NOT(esObjetos))}" layout="block">
+                <h2>Jerarquía por Manager</h2>
+                <table>
+                    <thead>
+                        <tr><th>Usuario</th><th>Estado</th><th>Rol</th><th>Perfil</th></tr>
+                    </thead>
+                    <tbody>
+                        <apex:repeat value="{!jerarquia}" var="f">
+                            <tr>
+                                <td style="padding-left: {!f.sangria}px">{!f.nombre}</td>
+                                <td>{!f.estado}</td>
+                                <td>{!f.rol}</td>
+                                <td>{!f.perfil}</td>
+                            </tr>
+                        </apex:repeat>
+                    </tbody>
+                </table>
+                <h2>Permisos por usuario</h2>
+                <table>
+                    <thead>
+                        <tr><th>Usuario</th><th>Estado</th><th>Manager</th><th>Rol</th><th>Perfil</th><th>Permission sets</th><th>Grupos</th></tr>
+                    </thead>
+                    <tbody>
+                        <apex:repeat value="{!usuarios}" var="u">
+                            <tr>
+                                <td>{!u.nombre}</td>
+                                <td>{!u.estado}</td>
+                                <td>{!u.manager}</td>
+                                <td>{!u.rol}</td>
+                                <td>{!u.perfil}</td>
+                                <td>{!u.permisos}</td>
+                                <td>{!u.grupos}</td>
+                            </tr>
+                        </apex:repeat>
+                    </tbody>
+                </table>
+            </apex:outputPanel>
+
+            <apex:outputPanel rendered="{!AND(ISBLANK(error), esObjetos)}" layout="block">
+                <apex:repeat value="{!bloques}" var="b">
+                    <h2>{!b.titulo} ({!b.usuarios} usuarios)</h2>
+                    <p>Permisos globales: {!b.globales}</p>
+                    <table>
+                        <thead>
+                            <tr><th>Objeto</th><th>Ver</th><th>Crear</th><th>Editar</th><th>Borrar</th><th>Ver todo</th><th>Modificar todo</th></tr>
+                        </thead>
+                        <tbody>
+                            <apex:repeat value="{!b.objetos}" var="o">
+                                <tr>
+                                    <td>{!o.nombre}</td>
+                                    <td>{!o.ver}</td>
+                                    <td>{!o.crear}</td>
+                                    <td>{!o.editar}</td>
+                                    <td>{!o.borrar}</td>
+                                    <td>{!o.verTodo}</td>
+                                    <td>{!o.modificarTodo}</td>
+                                </tr>
+                            </apex:repeat>
+                        </tbody>
+                    </table>
+                </apex:repeat>
+            </apex:outputPanel>
+        </body>
+    </html>
+</apex:page>

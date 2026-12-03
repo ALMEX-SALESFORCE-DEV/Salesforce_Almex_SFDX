@@ -314,11 +314,11 @@
 }
 
 .visit-log-table-filters {
-    min-width: 740px;
+    min-width: 0;
     display: grid;
-    grid-template-columns: repeat(4, minmax(160px, 1fr));
+    grid-template-columns: repeat(4, minmax(130px, 1fr));
     gap: 10px;
-    flex: 1 1 820px;
+    flex: 1 1 600px;
 }
 
 .visit-log-activity-filter {
@@ -472,6 +472,45 @@
 
 .visit-log-search-filter {
     width: min(100%, 360px);
+    flex: 1 1 240px;
+}
+
+.visit-log-clear-filters {
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 0 12px;
+    color: #1764bc;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    background: #ffffff;
+    border: 1px solid #c9d0db;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.visit-log-clear-filters lightning-icon {
+    --slds-c-icon-color-foreground-default: currentColor;
+}
+
+.visit-log-clear-filters:hover:not(:disabled),
+.visit-log-clear-filters:focus-visible {
+    background: #f3f7fc;
+    border-color: #1764bc;
+}
+
+.visit-log-clear-filters:focus-visible {
+    outline: 2px solid #0176d3;
+    outline-offset: 2px;
+}
+
+.visit-log-clear-filters:disabled {
+    color: #a0a5ad;
+    cursor: default;
 }
 
 .visit-log-search-control lightning-icon {
@@ -614,6 +653,9 @@ c-visit-log-datatable {
 }
 
 @media (max-width: 900px) {
+    .visit-log-table-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
     .visit-log-kpis {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -675,6 +717,10 @@ c-visit-log-datatable {
     .visit-log-next-actions lightning-combobox,
     .visit-log-search-filter {
         width: 100%;
+    }
+
+    .visit-log-search-filter {
+        flex-basis: auto;
     }
 
     .visit-log-clear-suggestions {

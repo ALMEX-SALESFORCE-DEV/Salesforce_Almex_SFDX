@@ -1,4 +1,5 @@
 import createActivityApex from '@salesforce/apex/ALMEX_AgendaDataController.createActivity';
+import createOtherActivityApex from '@salesforce/apex/ALMEX_AgendaDataController.createOtherActivity';
 import completeActivityApex from '@salesforce/apex/ALMEX_AgendaDataController.completeActivity';
 import updateActivityDetailsApex from '@salesforce/apex/ALMEX_AgendaDataController.updateActivityDetails';
 import cancelActivityApex from '@salesforce/apex/ALMEX_AgendaDataController.cancelActivity';
@@ -10,7 +11,7 @@ import getAlmexSupplyAgreementsApex from '@salesforce/apex/ALMEX_AgendaDataContr
 import getCurrentUserBranchesApex from '@salesforce/apex/ALMEX_AgendaDataController.getCurrentUserBranches';
 import searchActivityClientsApex from '@salesforce/apex/ALMEX_AgendaDataController.searchActivityClients';
 import getActivityClientBranchesApex from '@salesforce/apex/ALMEX_AgendaDataController.getActivityClientBranches';
-import searchCurrentUserProspectsApex from '@salesforce/apex/ALMEX_AgendaDataController.searchCurrentUserProspects';
+import searchActivityProspectsApex from '@salesforce/apex/ALMEX_AgendaDataController.searchActivityProspects';
 import searchManagementBranchesApex from '@salesforce/apex/ALMEX_AgendaDataController.searchManagementBranches';
 import searchManagementClientsApex from '@salesforce/apex/ALMEX_AgendaDataController.searchManagementClients';
 import searchManagementProspectsApex from '@salesforce/apex/ALMEX_AgendaDataController.searchManagementProspects';
@@ -35,6 +36,15 @@ function normalizeActivityRecord(record) {
 }
 
 export function createAgendaActivity(formData) {
+    if (formData.isOtherActivity) {
+        return runApex(createOtherActivityApex, {
+            title: formData.title,
+            activityType: formData.activityType,
+            activityDate: formData.date,
+            followUp: Boolean(formData.followUp),
+            notes: String(formData.notes || '').trim() || null
+        });
+    }
     const manualBranchName = formData.clientId && !formData.branchId
         ? String(formData.manualBranchName || '').replace(/[\r\n]+/g, ' ').trim()
         : '';
@@ -194,7 +204,7 @@ export async function getActivityClientBranches(clientId) {
 
 export async function searchAssignedProspects(searchTerm) {
     const prospects = await runApex(
-        searchCurrentUserProspectsApex,
+        searchActivityProspectsApex,
         { searchTerm }
     );
 

@@ -569,7 +569,7 @@
             <!-- FORMULARIO NORMAL / DETALLE -->
             <template lwc:else>
 
-                <form class="activity-form" onsubmit={handleSaveActivity}>
+                <form class="activity-form" autocomplete="off" onsubmit={handleSaveActivity}>
 
                     <!-- TÍTULO -->
                     <div class="activity-field activity-field-full">
@@ -596,11 +596,15 @@
                                 Selecciona una actividad
                             </option>
 
-                            <option value="Visita">Visita</option>
-                            <option value="Visitas urgentes">Visitas urgentes</option>
-                            <option value="Llamada">Llamada</option>
-                            <option value="Reunión Teams">Reunión Teams</option>
-                            <option value="Seguimiento">Seguimiento</option>
+                            <template lwc:if={showActivityLocation}>
+                                <option value="Visita">Visita</option>
+                                <option value="Visitas urgentes">Visitas urgentes</option>
+                                <option value="Llamada">Llamada</option>
+                                <option value="Reunión Teams">Reunión Teams</option>
+                                <option value="Seguimiento">Seguimiento</option>
+                            </template>
+                            <option value="Vacaciones">Vacaciones</option>
+                            <option value="Día no laborable">Día no laborable</option>
                             <option value="Otro">Otro</option>
                         </select>
                     </div>
@@ -739,7 +743,7 @@
 
                         </template>
 
-                        <template lwc:else>
+                        <template lwc:elseif={isProspectTarget}>
 
                             <div class="activity-field activity-field-full">
                                 <label for="activity-prospect-view">
@@ -758,13 +762,13 @@
 
                         <div class="activity-field activity-field-full">
                             <label>
-                                ¿La actividad es con un cliente o con un prospecto?
+                                Relación de la actividad
                             </label>
 
                             <div class="activity-target-selector">
 
                                 <button type="button" class={clientTargetButtonClass} data-type="client"
-                                    onclick={handleActivityTargetChange}>
+                                    aria-pressed={isClientTarget} onclick={handleActivityTargetChange}>
 
                                     <lightning-icon icon-name="standard:account" size="x-small"
                                         alternative-text="Cliente">
@@ -774,13 +778,20 @@
                                 </button>
 
                                 <button type="button" class={prospectTargetButtonClass} data-type="prospect"
-                                    onclick={handleActivityTargetChange}>
+                                    aria-pressed={isProspectTarget} onclick={handleActivityTargetChange}>
 
                                     <lightning-icon icon-name="standard:lead" size="x-small"
                                         alternative-text="Prospecto">
                                     </lightning-icon>
 
                                     Prospecto
+                                </button>
+
+                                <button type="button" class={otherTargetButtonClass} data-type="other"
+                                    aria-pressed={isOtherTarget} onclick={handleActivityTargetChange}>
+                                    <lightning-icon icon-name="utility:event" size="x-small"
+                                        alternative-text="Otro"></lightning-icon>
+                                    Otro
                                 </button>
 
                             </div>
@@ -925,7 +936,7 @@
                                 </div>
 
                                 <span class="prospect-helper">
-                                    Si no existe en Salesforce, se registrará como prospecto manual.
+                                    Busca un prospecto de Salesforce o de tus capturas anteriores. También puedes escribir uno nuevo.
                                 </span>
 
                                 <template lwc:if={showProspectResults}>
@@ -955,7 +966,7 @@
 
                                                         <span class="account-result-information">
                                                             <strong>{prospect.name}</strong>
-                                                            <small>Compañía: {prospect.company}</small>
+                                                            <small>{prospect.subtitle}</small>
                                                         </span>
 
                                                     </button>
@@ -982,14 +993,43 @@
 
                     </template>
 
+                    <template lwc:if={showActivityLocation}>
                     <!-- ESTADO -->
 
                     <div class="activity-field">
-                        <label for="activity-state">
+                        <label for={activityStateInputId}>
+                            <template lwc:if={showProspectLocationPicker}><abbr class="slds-required" title="Obligatorio">*</abbr></template>
                             Estado
                         </label>
 
-                        <template lwc:if={isLocationReadOnly}>
+                        <template lwc:if={showProspectLocationPicker}>
+                            <div class="activity-location-control" onclick={handleLocationClick} onfocusout={handleLocationBlur}>
+                                <input id="activity-prospect-state" name="state" type="search" data-location="state"
+                                    value={prospectStateSearch} placeholder="Busca un estado de México o EE. UU...."
+                                    required autocomplete="off" spellcheck="false" disabled={isLocationCatalogLoading}
+                                    role="combobox" aria-autocomplete="list" aria-expanded={showProspectStateOptions}
+                                    aria-controls="prospect-state-options" oninput={handleLocationInput}
+                                    onfocus={handleLocationFocus} onkeydown={handleLocationKeyDown}>
+                                <template lwc:if={showProspectStateOptions}>
+                                    <div id="prospect-state-options" class="account-results location-results" role="listbox" aria-label="Estados de México y Estados Unidos">
+                                        <template for:each={prospectLocationOptions} for:item="option">
+                                            <button key={option.value} type="button" role="option" class={option.optionClass}
+                                                aria-selected={option.isActive} data-value={option.value}
+                                                onmousedown={handleLocationOptionMouseDown} onclick={handleLocationSelect}>{option.label}</button>
+                                        </template>
+                                        <template lwc:if={showNoLocationOptions}><p class="location-empty">No se encontraron estados.</p></template>
+                                    </div>
+                                </template>
+                            </div>
+                            <template lwc:if={isLocationCatalogLoading}><small class="prospect-helper">Cargando ubicaciones...</small></template>
+                            <template lwc:if={locationCatalogError}>
+                                <div class="location-error" role="alert">{locationCatalogError}
+                                    <button type="button" onclick={loadProspectLocations}>Reintentar</button>
+                                </div>
+                            </template>
+                        </template>
+
+                        <template lwc:elseif={isLocationReadOnly}>
                             <input id="activity-state" name="state" type="text" value={activityForm.state} readonly>
                         </template>
 
@@ -1038,14 +1078,40 @@
 
                     <!-- CIUDAD -->
                     <div class="activity-field">
-                        <label for="activity-city">
-                            Ciudad
+                        <label for={activityCityInputId}>
+                            <template lwc:if={showProspectLocationPicker}><abbr class="slds-required" title="Obligatorio">*</abbr></template>
+                            Ciudad / Municipio
                         </label>
 
-                        <input id="activity-city" name="city" type="text" value={activityForm.city}
+                        <template lwc:if={showProspectLocationPicker}>
+                            <div class="activity-location-control" onclick={handleLocationClick} onfocusout={handleLocationBlur}>
+                                <input id="activity-prospect-city" name="city" type="search" data-location="city"
+                                    value={prospectCitySearch} placeholder="Busca una ciudad o municipio..."
+                                    required autocomplete="off" spellcheck="false" disabled={prospectCityDisabled}
+                                    role="combobox" aria-autocomplete="list" aria-expanded={showProspectCityOptions}
+                                    aria-controls="prospect-city-options" oninput={handleLocationInput}
+                                    onfocus={handleLocationFocus} onkeydown={handleLocationKeyDown}>
+                                <template lwc:if={showProspectCityOptions}>
+                                    <div id="prospect-city-options" class="account-results location-results" role="listbox" aria-label="Ciudades del estado seleccionado">
+                                        <template for:each={prospectLocationOptions} for:item="option">
+                                            <button key={option.value} type="button" role="option" class={option.optionClass}
+                                                aria-selected={option.isActive} data-value={option.value}
+                                                onmousedown={handleLocationOptionMouseDown} onclick={handleLocationSelect}>{option.label}</button>
+                                        </template>
+                                        <template lwc:if={showNoLocationOptions}><p class="location-empty">No se encontraron ciudades.</p></template>
+                                    </div>
+                                </template>
+                            </div>
+                            <small class="prospect-helper">Selecciona primero un estado y después una ciudad del listado.</small>
+                        </template>
+                        <template lwc:else>
+                            <input id="activity-city" name="city" type="text" value={activityForm.city} autocomplete="off"
                             readonly={isLocationReadOnly}
                             onchange={handleActivityInputChange}>
+                        </template>
                     </div>
+
+                    </template>
 
                     <!-- SEGUIMIENTO -->
                     <div class="activity-follow-up activity-field-full">
