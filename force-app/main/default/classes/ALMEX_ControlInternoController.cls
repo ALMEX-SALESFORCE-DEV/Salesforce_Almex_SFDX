@@ -165,17 +165,50 @@ public with sharing class ALMEX_ControlInternoController {
       WITH SYSTEM_MODE
       ORDER BY SobjectType
     ]) {
-      PermisoObjeto p = new PermisoObjeto();
-      p.objectName = op.SobjectType;
-      p.canRead = op.PermissionsRead;
-      p.canCreate = op.PermissionsCreate;
-      p.canEdit = op.PermissionsEdit;
-      p.canDelete = op.PermissionsDelete;
-      p.viewAll = op.PermissionsViewAllRecords;
-      p.modifyAll = op.PermissionsModifyAllRecords;
-      resultado.add(p);
+      resultado.add(convertir(op));
     }
     return resultado;
+  }
+
+  /** Permisos por objeto de varios conjuntos con una sola consulta. */
+  public static Map<Id, List<PermisoObjeto>> getPermisosPorConjunto(
+    Set<Id> conjuntoIds
+  ) {
+    validarAcceso();
+    Map<Id, List<PermisoObjeto>> resultado = new Map<Id, List<PermisoObjeto>>();
+    for (Id conjuntoId : conjuntoIds) {
+      resultado.put(conjuntoId, new List<PermisoObjeto>());
+    }
+    for (ObjectPermissions op : [
+      SELECT
+        ParentId,
+        SobjectType,
+        PermissionsRead,
+        PermissionsCreate,
+        PermissionsEdit,
+        PermissionsDelete,
+        PermissionsViewAllRecords,
+        PermissionsModifyAllRecords
+      FROM ObjectPermissions
+      WHERE ParentId IN :conjuntoIds
+      WITH SYSTEM_MODE
+      ORDER BY SobjectType
+    ]) {
+      resultado.get(op.ParentId).add(convertir(op));
+    }
+    return resultado;
+  }
+
+  private static PermisoObjeto convertir(ObjectPermissions op) {
+    PermisoObjeto p = new PermisoObjeto();
+    p.objectName = op.SobjectType;
+    p.canRead = op.PermissionsRead;
+    p.canCreate = op.PermissionsCreate;
+    p.canEdit = op.PermissionsEdit;
+    p.canDelete = op.PermissionsDelete;
+    p.viewAll = op.PermissionsViewAllRecords;
+    p.modifyAll = op.PermissionsModifyAllRecords;
+    return p;
   }
 
   private static void validarAcceso() {

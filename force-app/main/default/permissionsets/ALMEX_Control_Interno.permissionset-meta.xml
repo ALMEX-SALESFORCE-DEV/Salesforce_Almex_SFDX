@@ -4,6 +4,10 @@
         <apexClass>ALMEX_ControlInternoController</apexClass>
         <enabled>true</enabled>
     </classAccesses>
+    <classAccesses>
+        <apexClass>ALMEX_ControlInternoPdfController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
     <customPermissions>
         <enabled>true</enabled>
         <name>ALMEX_Control_Interno</name>
@@ -11,6 +15,10 @@
     <description>Acceso de solo lectura a Control Interno. Asignar solo a Datos maestros y administradores autorizados.</description>
     <hasActivationRequired>false</hasActivationRequired>
     <label>ALMEX Control Interno</label>
+    <pageAccesses>
+        <apexPage>ALMEX_ControlInternoPdf</apexPage>
+        <enabled>true</enabled>
+    </pageAccesses>
     <tabSettings>
         <tab>ALMEX_Control_Interno</tab>
         <visibility>Visible</visibility>
