@@ -14,6 +14,7 @@ import {
     resolveMexicanState
 } from 'c/agendaUtils';
 import sheetjs from '@salesforce/resourceUrl/sheetjs';
+import { buildActivityExcel, downloadActivityExcel } from './agendaActivityExcel';
 
 export default class AgendaActivityBreakdown extends LightningElement {
     sheetJsLoaded = false;
@@ -576,58 +577,14 @@ export default class AgendaActivityBreakdown extends LightningElement {
                 throw new Error('SheetJS no pudo cargarse.');
             }
 
-            const excelRows = this.managementActivities.map(activity => ({
-                Fecha: this.formatActivityDate(activity.date),
-                'Folio actividad': activity.folio,
-                Ejecutivo: activity.ejecutivo,
-                Título: activity.title,
-                'Tipo de actividad': activity.activityType,
-                Relación: activity.partyType,
-                'Sucursal / Prospecto': activity.partyName,
-                Sucursal: activity.branchName,
-                Estado: activity.state,
-                Ciudad: activity.city,
-                Seguimiento: activity.followUp ? 'Sí' : 'No',
-                Notas: activity.notes,
-                Estatus: activity.status,
-                Justificación: activity.justification,
-                'Actividad original': activity.originalActivity
-            }));
-
-            const worksheet = XLSXLibrary.utils.json_to_sheet(excelRows);
-
-            worksheet['!cols'] = [
-                { wch: 13 },
-                { wch: 18 },
-                { wch: 30 },
-                { wch: 35 },
-                { wch: 20 },
-                { wch: 14 },
-                { wch: 30 },
-                { wch: 30 },
-                { wch: 22 },
-                { wch: 22 },
-                { wch: 14 },
-                { wch: 45 },
-                { wch: 16 },
-                { wch: 45 },
-                { wch: 22 }
-            ];
-
-            const workbook = XLSXLibrary.utils.book_new();
-
-            XLSXLibrary.utils.book_append_sheet(
-                workbook,
-                worksheet,
-                'Actividades'
-            );
+            const bytes = buildActivityExcel(XLSXLibrary, this.managementActivities);
 
             const period = this.tableFilters.dateFrom && this.tableFilters.dateTo
                 ? `${this.tableFilters.dateFrom}_${this.tableFilters.dateTo}`
                 : this.currentMonthDate || 'periodo_actual';
 
-            XLSXLibrary.writeFile(
-                workbook,
+            downloadActivityExcel(
+                bytes,
                 `Desglose_de_actividades_${period}.xlsx`
             );
         } catch (error) {
@@ -679,6 +636,16 @@ export default class AgendaActivityBreakdown extends LightningElement {
                 iconName: 'utility:check',
                 pillStyle,
                 iconStyle: `${iconBase}background:#4f86d9;`
+            },
+            Vacaciones: {
+                iconName: 'utility:world',
+                pillStyle,
+                iconStyle: `${iconBase}background:#0f766e;`
+            },
+            'Día no laborable': {
+                iconName: 'utility:event',
+                pillStyle,
+                iconStyle: `${iconBase}background:#64748b;`
             },
             Otro: {
                 iconName: 'utility:bookmark',
@@ -847,6 +814,8 @@ export default class AgendaActivityBreakdown extends LightningElement {
             'Llamada',
             'Reunión Teams',
             'Seguimiento',
+            'Vacaciones',
+            'Día no laborable',
             'Otro'
         ];
 
@@ -1651,7 +1620,7 @@ export default class AgendaActivityBreakdown extends LightningElement {
                 ? 'Cliente'
                 : prospect
                     ? 'Prospecto'
-                    : '',
+                    : 'Otro',
             branchId: record.Sucursal__c || '',
             branchName: record.Sucursal__r?.Name || record.manualBranchName || '',
             state: resolveMexicanState(record.Estado__c),

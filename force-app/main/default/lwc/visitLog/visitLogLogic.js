@@ -84,14 +84,34 @@ export function buildVisitLogRows(response) {
         parseSalesforceDate(response?.today) || startOfDay(new Date());
 
     const year = Number(response?.year) || today.getFullYear();
+    return getVisitLogEntries(response).map(entry => buildBranchRow(entry, year, today));
+}
+
+export function getVisitLogEntries(response) {
     const branches = Array.isArray(response?.branches)
         ? response.branches
         : [];
+    const prospects = Array.isArray(response?.prospects)
+        ? response.prospects
+        : [];
 
-    return branches.map(branch => buildBranchRow(branch, year, today));
+    return [
+        ...branches.map(branch => ({ ...branch, isProspect: false })),
+        ...prospects.map(prospect => ({
+            ...prospect,
+            branchId: prospect.prospectKey,
+            branchName: prospect.prospectName,
+            accountName: 'Prospecto',
+            isProspect: true,
+            annualFrequency: null,
+            activities: (Array.isArray(prospect.activities) ? prospect.activities : [])
+                .map(activity => ({ ...activity, countsTowardFrequency: false }))
+        }))
+    ];
 }
 
 function buildBranchRow(branch, year, today) {
+    const isProspect = branch.isProspect === true;
     const frequency = parseAnnualFrequency(branch.annualFrequency);
     const activities = normalizeActivities(branch.activities);
 
@@ -130,18 +150,20 @@ function buildBranchRow(branch, year, today) {
         today
     );
 
-    const lastVisit = completedFrequencyActivities.length
-        ? completedFrequencyActivities[
-            completedFrequencyActivities.length - 1
+    const completedVisits = isProspect ? completedActivities : completedFrequencyActivities;
+    const lastVisit = completedVisits.length
+        ? completedVisits[
+            completedVisits.length - 1
         ].date
         : null;
 
     const nextVisit = resolveNextVisit(
         frequency,
         completedFrequencyActivities.length,
-        scheduledFrequencyActivities,
+        isProspect ? scheduledActivities : scheduledFrequencyActivities,
         suggestedDates,
-        today
+        today,
+        isProspect
     );
 
     const progressPercentage = frequency
@@ -162,19 +184,22 @@ function buildBranchRow(branch, year, today) {
 
     return {
         id: branch.branchId,
+        isProspect,
         branchName,
         accountName,
-        branchClientLabel: `${branchName} - (${accountName})`,
+        branchClientLabel: isProspect
+            ? `${branchName} (Prospecto)`
+            : `${branchName} - (${accountName})`,
         stateName,
         location: formatLocation(branch.state, branch.city),
         frequencyValue: frequency,
-        frequencyLabel: frequency
+        frequencyLabel: isProspect ? 'No aplica' : frequency
             ? `${frequency} al año`
             : 'Sin definir',
-        progressLabel: frequency
+        progressLabel: isProspect ? 'No aplica' : frequency
             ? `${completedFrequencyActivities.length} de ${frequency}`
             : 'Sin frecuencia',
-        completedCount: completedFrequencyActivities.length,
+        completedCount: completedVisits.length,
         progressValue: progressPercentage,
         progressStyle:
             'display:block;height:100%;border-radius:inherit;' +
@@ -516,9 +541,10 @@ function resolveNextVisit(
     completedCount,
     scheduledActivities,
     suggestedDates,
-    today
+    today,
+    allowWithoutFrequency = false
 ) {
-    if (!frequency) {
+    if (!frequency && !allowWithoutFrequency) {
         return {
             label: 'Sin definir',
             className: 'visit-log-next-date visit-log-next-date-neutral',
@@ -527,7 +553,7 @@ function resolveNextVisit(
         };
     }
 
-    if (completedCount >= frequency) {
+    if (frequency && completedCount >= frequency) {
         return {
             label: 'Meta cumplida',
             className: 'visit-log-next-date visit-log-next-date-complete',
@@ -642,7 +668,7 @@ function addActivityEvent(monthEvents, activity, type) {
         ? 'Llamada'
         : isExtraordinaryVisit
             ? 'Visitas urgentes'
-            : 'Visita';
+            : activity.activityType;
     const color = isCall
         ? '#d97706'
         : isExtraordinaryVisit
