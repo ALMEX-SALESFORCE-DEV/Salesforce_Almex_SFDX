@@ -1,0 +1,176 @@
+<template>
+  <lightning-card title="Control Interno" icon-name="standard:user_role">
+    <lightning-button
+            slot="actions"
+            label="Actualizar"
+            onclick={cargar}
+        ></lightning-button>
+        <div class="slds-var-p-horizontal_medium">
+      <p class="slds-text-color_weak">Solo lectura. {resumen}</p>
+      <template lwc:if={error}>
+        <p class="slds-text-color_error" role="alert">{error}</p>
+      </template>
+      <template lwc:if={cargando}>
+        <lightning-spinner alternative-text="Cargando"></lightning-spinner>
+      </template>
+      <template lwc:if={listo}>
+        <lightning-tabset>
+          <lightning-tab label="Personas">
+            <lightning-input
+              type="checkbox"
+              label="Mostrar congelados e inactivos"
+              checked={todos}
+              onchange={cambiarTodos}
+            ></lightning-input>
+            <p>✅ Activo · 🧊 Congelado · ⛔ Inactivo</p>
+            <lightning-tabset>
+              <lightning-tab label="Por Manager">
+                <div class="rejilla">
+                  <template for:each={equipos} for:item="eq">
+                    <article key={eq.id} class="caja">
+                      <h3 class="titulo">
+                        {eq.titulo}
+                        <small>{eq.aCargo} a cargo</small>
+                      </h3>
+                      <template for:each={eq.filas} for:item="f">
+                        <div key={f.id} class={f.clase} style={f.sangria}>
+                          <b>{f.icono} {f.name}</b>
+                          <span>Rol: {f.role}</span>
+                          <span>Perfil: {f.profile}</span>
+                          <span class="nota">{f.nota}</span>
+                        </div>
+                      </template>
+                    </article>
+                  </template>
+                </div>
+              </lightning-tab>
+              <lightning-tab label="Sin Manager">
+                <div class="rejilla">
+                  <template for:each={sueltos} for:item="f">
+                    <div key={f.id} class={f.clase}>
+                      <b>{f.icono} {f.name}</b>
+                      <span>Rol: {f.role}</span>
+                      <span>Perfil: {f.profile}</span>
+                      <span class="nota">{f.nota}</span>
+                    </div>
+                  </template>
+                </div>
+              </lightning-tab>
+              <lightning-tab label="Por Rol">
+                <template for:each={roles} for:item="r">
+                  <div key={r.id} class="persona" style={r.sangria}>
+                    <b>{r.name}</b>
+                    <template for:each={r.usuarios} for:item="u">
+                      <span key={u.id}>{u.icono} {u.name} ({u.profile})</span>
+                    </template>
+                  </div>
+                </template>
+              </lightning-tab>
+            </lightning-tabset>
+          </lightning-tab>
+
+          <lightning-tab label="Permisos">
+            <lightning-tabset>
+              <lightning-tab label="Por usuario">
+                <lightning-input
+                  type="search"
+                  label="Buscar nombre, rol, perfil o permiso"
+                  onchange={buscarUsuario}
+                ></lightning-input>
+                <div class="tabla">
+                  <table
+                    class="slds-table slds-table_cell-buffer slds-table_bordered"
+                  >
+                    <thead>
+                      <tr>
+                        <th scope="col">Usuario</th>
+                        <th scope="col">Estado</th>
+                        <th scope="col">Manager</th>
+                        <th scope="col">Rol</th>
+                        <th scope="col">Perfil</th>
+                        <th scope="col">Permission sets</th>
+                        <th scope="col">Grupos</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <template for:each={usuarios} for:item="u">
+                        <tr key={u.id}>
+                          <th scope="row">{u.name}</th>
+                          <td>{u.icono} {u.estado}</td>
+                          <td>{u.managerName}</td>
+                          <td>{u.role}</td>
+                          <td>{u.profile}</td>
+                          <td>{u.listaPermisos}</td>
+                          <td>{u.listaGrupos}</td>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+              </lightning-tab>
+              <lightning-tab label="Por perfil">
+                <template for:each={perfiles} for:item="g">
+                  <details key={g.perfil} class="caja">
+                    <summary>
+                      {g.perfil}
+                      <small>{g.usuarios.length} usuarios</small>
+                    </summary>
+                    <p>Comunes a los activos: {g.listaComunes}</p>
+                    <template for:each={g.usuarios} for:item="u">
+                      <p key={u.id}>
+                        <b>{u.icono} {u.name}</b>: {u.listaPermisos}
+                      </p>
+                    </template>
+                  </details>
+                </template>
+              </lightning-tab>
+              <lightning-tab label="Por objeto" onactive={cargarConjuntos}>
+                <lightning-combobox
+                  label="Perfil, permission set o grupo"
+                  options={opciones}
+                  value={conjuntoId}
+                  onchange={elegirConjunto}
+                ></lightning-combobox>
+                <template lwc:if={conjunto}>
+                  <p class="slds-var-m-vertical_small">
+                    Permisos globales: {conjunto.globales}
+                  </p>
+                  <div class="tabla">
+                    <table
+                      class="slds-table slds-table_cell-buffer slds-table_bordered"
+                    >
+                      <thead>
+                        <tr>
+                          <th scope="col">Objeto</th>
+                          <th scope="col">Ver</th>
+                          <th scope="col">Crear</th>
+                          <th scope="col">Editar</th>
+                          <th scope="col">Borrar</th>
+                          <th scope="col">Ver todo</th>
+                          <th scope="col">Modificar todo</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <template for:each={objetos} for:item="o">
+                          <tr key={o.objectName}>
+                            <th scope="row">{o.objectName}</th>
+                            <td>{o.ver}</td>
+                            <td>{o.crear}</td>
+                            <td>{o.editar}</td>
+                            <td>{o.borrar}</td>
+                            <td>{o.verTodo}</td>
+                            <td>{o.modificarTodo}</td>
+                          </tr>
+                        </template>
+                      </tbody>
+                    </table>
+                  </div>
+                </template>
+              </lightning-tab>
+            </lightning-tabset>
+          </lightning-tab>
+        </lightning-tabset>
+      </template>
+    </div>
+  </lightning-card>
+</template>
