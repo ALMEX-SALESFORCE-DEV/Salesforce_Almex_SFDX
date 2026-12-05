@@ -1,6 +1,6 @@
 public with sharing class ALMEX_AgendaDataController {
 
-    // Conservar el control de acceso que ya está desplegado en QA y en la rama remota.
+    // Id de perfil compartidos por QA y PROD para el Desglose de actividades.
     private static final Set<Id> ACTIVITY_BREAKDOWN_PROFILE_IDS = new Set<Id>{
         '00eHu000003O3hMIAS', // System Administrator
         '00eV5000004e0QQIAY', // Gerencia y Dirección Comercial
@@ -51,9 +51,7 @@ public with sharing class ALMEX_AgendaDataController {
             'ZA' => 'Zacatecas'
         };
 
-    // La identidad debe resolverse en servidor para la sesión activa,
-    // nunca mediante una respuesta persistida del cliente móvil.
-    @AuraEnabled
+    @AuraEnabled(cacheable=true)
     public static User getCurrentUser() {
         return getSessionUser();
     }
@@ -138,7 +136,6 @@ public with sharing class ALMEX_AgendaDataController {
         Date firstDayOfYear = Date.newInstance(currentYear, 1, 1);
         Date firstDayOfNextYear = firstDayOfYear.addYears(1);
         Id currentUserId = UserInfo.getUserId();
-        String currentExecutiveName = UserInfo.getName();
 
         List<Sucursal__c> branchRecords = [
             SELECT Id, Name, Cuenta__c, Cuenta__r.Name,
@@ -160,31 +157,20 @@ public with sharing class ALMEX_AgendaDataController {
         Set<String> visitActivityTypes = new Set<String>{'Visita', 'Llamada'};
         visitActivityTypes.addAll(getActivityTypeFilterValues('Visitas urgentes'));
 
-        VisitLogResponse response = new VisitLogResponse();
-        response.year = currentYear;
-        response.today = today;
-        Map<String, VisitProspect> prospectsByLocation =
-            new Map<String, VisitProspect>();
-
-        // Los prospectos pertenecen al ejecutivo, no a una sucursal. Deben
-        // consultarse incluso cuando el usuario no tenga sucursales asignadas.
-        for (Actividad_de_Agenda__c activityRecord : [
-            SELECT Id, Name, Titulo__c, Tipo_de_actividad__c,
-                Ejecutivo__c, Sucursal__c, Fecha__c, Estatus__c,
-                Prospecto__c, Estado__c, Ciudad__c, Cuenta_para_frecuencia__c
-            FROM Actividad_de_Agenda__c
-            WHERE (
-                (Sucursal__c IN :branchIds AND Tipo_de_actividad__c IN :visitActivityTypes)
-                OR (Sucursal__c = null AND Prospecto__c != null
-                    AND Ejecutivo__c = :currentExecutiveName)
-            )
-            AND Fecha__c >= :firstDayOfYear
-            AND Fecha__c < :firstDayOfNextYear
-            AND Estatus__c IN ('Completada', 'Programada')
-            WITH USER_MODE
-            ORDER BY Fecha__c ASC, CreatedDate ASC, Id ASC
-        ]) {
-            if (activityRecord.Sucursal__c != null) {
+        if (!branchIds.isEmpty()) {
+            for (Actividad_de_Agenda__c activityRecord : [
+                SELECT Id, Name, Titulo__c, Tipo_de_actividad__c,
+                    Ejecutivo__c, Sucursal__c, Fecha__c, Estatus__c,
+                    Cuenta_para_frecuencia__c
+                FROM Actividad_de_Agenda__c
+                WHERE Sucursal__c IN :branchIds
+                AND Fecha__c >= :firstDayOfYear
+                AND Fecha__c < :firstDayOfNextYear
+                AND Estatus__c IN ('Completada', 'Programada')
+                AND Tipo_de_actividad__c IN :visitActivityTypes
+                WITH USER_MODE
+                ORDER BY Fecha__c ASC, CreatedDate ASC
+            ]) {
                 if (!activitiesByBranch.containsKey(activityRecord.Sucursal__c)) {
                     activitiesByBranch.put(
                         activityRecord.Sucursal__c,
@@ -195,21 +181,12 @@ public with sharing class ALMEX_AgendaDataController {
                 activitiesByBranch.get(activityRecord.Sucursal__c).add(
                     new VisitActivity(activityRecord)
                 );
-            } else if (!String.isBlank(activityRecord.Prospecto__c)) {
-                // Prospecto__c guarda un nombre (también admite captura manual).
-                // Se agrupa por nombre y ubicación para no mezclar estados.
-                String prospectKey = prospectIdentity(activityRecord.Prospecto__c,
-                    activityRecord.Estado__c, activityRecord.Ciudad__c);
-                if (!prospectsByLocation.containsKey(prospectKey)) {
-                    VisitProspect prospect = new VisitProspect(activityRecord);
-                    prospectsByLocation.put(prospectKey, prospect);
-                    response.prospects.add(prospect);
-                }
-                prospectsByLocation.get(prospectKey).activities.add(
-                    new VisitActivity(activityRecord)
-                );
             }
         }
+
+        VisitLogResponse response = new VisitLogResponse();
+        response.year = currentYear;
+        response.today = today;
 
         for (Sucursal__c branchRecord : branchRecords) {
             response.branches.add(
@@ -227,11 +204,9 @@ public with sharing class ALMEX_AgendaDataController {
         @AuraEnabled public Integer year { get; set; }
         @AuraEnabled public Date today { get; set; }
         @AuraEnabled public List<VisitBranch> branches { get; set; }
-        @AuraEnabled public List<VisitProspect> prospects { get; set; }
 
         public VisitLogResponse() {
             branches = new List<VisitBranch>();
-            prospects = new List<VisitProspect>();
         }
     }
 
@@ -262,23 +237,6 @@ public with sharing class ALMEX_AgendaDataController {
         }
     }
 
-    public class VisitProspect {
-        @AuraEnabled public String prospectKey { get; set; }
-        @AuraEnabled public String prospectName { get; set; }
-        @AuraEnabled public String state { get; set; }
-        @AuraEnabled public String city { get; set; }
-        @AuraEnabled public List<VisitActivity> activities { get; set; }
-
-        public VisitProspect(Actividad_de_Agenda__c activityRecord) {
-            prospectKey = 'prospect-' + prospectIdentity(activityRecord.Prospecto__c,
-                activityRecord.Estado__c, activityRecord.Ciudad__c);
-            prospectName = activityRecord.Prospecto__c.trim();
-            state = normalizeMexicanState(activityRecord.Estado__c);
-            city = activityRecord.Ciudad__c;
-            activities = new List<VisitActivity>();
-        }
-    }
-
     public class VisitActivity {
         @AuraEnabled public Id activityId { get; set; }
         @AuraEnabled public String folio { get; set; }
@@ -298,13 +256,10 @@ public with sharing class ALMEX_AgendaDataController {
             status = activityRecord.Estatus__c;
             activityType = normalizeActivityType(activityRecord.Tipo_de_actividad__c);
             countsTowardFrequency =
-                activityRecord.Sucursal__c != null &&
+                activityType == 'Visita' ||
                 (
-                    activityType == 'Visita' ||
-                    (
-                        activityType == 'Llamada' &&
-                        activityRecord.Cuenta_para_frecuencia__c == true
-                    )
+                    activityType == 'Llamada' &&
+                    activityRecord.Cuenta_para_frecuencia__c == true
                 );
         }
     }
@@ -324,28 +279,6 @@ public with sharing class ALMEX_AgendaDataController {
         String exceptionJustification,
         String manualProspectName,
         Id clientId
-    ) {
-        return createActivityRecord(title, activityType, activityDate, state, city,
-            prospectId, branchId, followUp, notes, countsTowardFrequency,
-            exceptionJustification, manualProspectName, clientId, false);
-    }
-
-    @AuraEnabled
-    public static Id createOtherActivity(
-        String title, String activityType, Date activityDate, Boolean followUp, String notes
-    ) {
-        if (!new Set<String>{'Otro', 'Vacaciones', 'Día no laborable'}.contains(activityType)) {
-            throw new AuraHandledException('Selecciona Otro, Vacaciones o Día no laborable.');
-        }
-        return createActivityRecord(title, activityType, activityDate, null, null,
-            null, null, followUp, notes, false, null, null, null, true);
-    }
-
-    private static Id createActivityRecord(
-        String title, String activityType, Date activityDate, String state, String city,
-        Id prospectId, Id branchId, Boolean followUp, String notes,
-        Boolean countsTowardFrequency, String exceptionJustification,
-        String manualProspectName, Id clientId, Boolean isOtherActivity
     ) {
         if (String.isBlank(title)) {
             throw new AuraHandledException('El título es obligatorio.');
@@ -386,14 +319,10 @@ public with sharing class ALMEX_AgendaDataController {
             );
         }
 
-        if (!isOtherActivity && isClientActivity == isProspectActivity) {
+        if (isClientActivity == isProspectActivity) {
             throw new AuraHandledException(
                 'Debes seleccionar un cliente o un prospecto, pero no ambos.'
             );
-        }
-
-        if (isProspectActivity && (String.isBlank(state) || String.isBlank(city))) {
-            throw new AuraHandledException('Selecciona el estado y la ciudad del prospecto.');
         }
 
         User currentUser = getSessionUser();
@@ -471,7 +400,7 @@ public with sharing class ALMEX_AgendaDataController {
                 activityCity = String.isBlank(city) ? null : city.trim();
             }
             validateActivityClient(currentUser, selectedClientId);
-        } else if (isProspectActivity) {
+        } else {
             if (branchId != null) {
                 throw new AuraHandledException(
                     'Una actividad de prospecto no puede tener una sucursal asignada.'
@@ -523,7 +452,10 @@ public with sharing class ALMEX_AgendaDataController {
             Estatus__c = 'Programada'
         );
 
-        Database.SaveResult result = insertActivityWithScopedClient(activityRecord);
+        Database.SaveResult result = Database.insert(
+            activityRecord,
+            AccessLevel.USER_MODE
+        );
 
         validateSaveResult(result);
 
@@ -691,7 +623,10 @@ public with sharing class ALMEX_AgendaDataController {
 
         validateSaveResult(updateResult);
 
-        Database.SaveResult insertResult = insertActivityWithScopedClient(newActivity);
+        Database.SaveResult insertResult = Database.insert(
+            newActivity,
+            AccessLevel.USER_MODE
+        );
 
         validateSaveResult(insertResult);
 
@@ -1157,31 +1092,6 @@ public with sharing class ALMEX_AgendaDataController {
         }
     }
 
-    private static Database.SaveResult insertActivityWithScopedClient(Actividad_de_Agenda__c activity) {
-        if (activity.Cliente__c != null) {
-            Id clientId = activity.Cliente__c;
-            Id currentUserId = UserInfo.getUserId();
-            List<UserRecordAccess> access = [
-                SELECT RecordId, HasReadAccess FROM UserRecordAccess
-                WHERE UserId = :currentUserId AND RecordId = :clientId
-            ];
-            if (access.isEmpty() || !access[0].HasReadAccess) {
-                // La excepción permite asociar solo el cliente de una sucursal
-                // propia. No concede acceso a Account ni a sucursales ajenas.
-                List<Sucursal__c> ownedBranches = [
-                    SELECT Id FROM Sucursal__c
-                    WHERE OwnerId = :currentUserId AND Cuenta__c = :clientId
-                    WITH USER_MODE LIMIT 1
-                ];
-                if (ownedBranches.isEmpty()) {
-                    throw new AuraHandledException('El cliente seleccionado no está disponible para el usuario actual.');
-                }
-                return new AssignedBranchClientCatalog().insertOwnedActivity(activity);
-            }
-        }
-        return Database.insert(activity, AccessLevel.USER_MODE);
-    }
-
     @AuraEnabled(cacheable=true)
     public static List<Sucursal__c> searchManagementBranches(
         String searchTerm
@@ -1275,87 +1185,6 @@ public with sharing class ALMEX_AgendaDataController {
         String searchTerm
     ) {
         return searchProspects(searchTerm, UserInfo.getUserId());
-    }
-
-    // Sin caché de cliente: una captura manual recién guardada debe aparecer
-    // al volver a abrir el formulario, sin tener que recargar Salesforce.
-    @AuraEnabled
-    public static List<ActivityProspectSuggestion> searchActivityProspects(String searchTerm) {
-        String search = String.isBlank(searchTerm) ? '' :
-            searchTerm.trim().replace('%', '').replace('_', '');
-        List<ActivityProspectSuggestion> suggestions = new List<ActivityProspectSuggestion>();
-        if (search.length() < 2) return suggestions;
-
-        Id currentUserId = UserInfo.getUserId();
-        List<String> conditions = new List<String>{
-            'OwnerId = :userId', 'Ejecutivo__c = :executive',
-            'Cliente__c = null', 'Sucursal__c = null', 'Prospecto__c != null'
-        };
-        Map<String, Object> binds = new Map<String, Object>{
-            'userId' => currentUserId, 'executive' => UserInfo.getName()
-        };
-        List<String> tokens = search.split('\\s+');
-        for (Integer index = 0; index < Math.min(tokens.size(), 6); index++) {
-            String key = 'historyToken' + index;
-            conditions.add('Prospecto__c LIKE :' + key);
-            binds.put(key, '%' + tokens[index] + '%');
-        }
-        // Incluye años anteriores. Agrupar en servidor evita leer todas las
-        // actividades de un prospecto con muchas visitas repetidas.
-        Set<String> seen = new Set<String>();
-        for (SObject record : Database.queryWithBinds(
-            'SELECT Prospecto__c, Estado__c, Ciudad__c, MAX(Fecha__c) lastVisit ' +
-            'FROM Actividad_de_Agenda__c WHERE ' + String.join(conditions, ' AND ') +
-            ' GROUP BY Prospecto__c, Estado__c, Ciudad__c ' +
-            'ORDER BY MAX(Fecha__c) DESC NULLS LAST LIMIT 50', binds, AccessLevel.USER_MODE
-        )) {
-            AggregateResult history = (AggregateResult) record;
-            String name = (String) history.get('Prospecto__c');
-            if (String.isBlank(name)) continue;
-            String state = normalizeMexicanState((String) history.get('Estado__c'));
-            String city = (String) history.get('Ciudad__c');
-            String identity = prospectIdentity(name, state, city);
-            if (!seen.add(identity)) continue;
-            ActivityProspectSuggestion suggestion = new ActivityProspectSuggestion();
-            suggestion.key = 'manual-' + identity;
-            suggestion.name = name.trim().replaceAll('\\s+', ' ');
-            suggestion.state = state;
-            suggestion.city = city;
-            suggestion.isHistorical = true;
-            suggestions.add(suggestion);
-            if (suggestions.size() == 8) break;
-        }
-        // Conservar también los Leads propios; nunca se envía un Id ficticio
-        // de historial al parámetro prospectId de createActivity.
-        for (Lead lead : searchProspects(search, currentUserId)) {
-            if (suggestions.size() == 8) break;
-            ActivityProspectSuggestion suggestion = new ActivityProspectSuggestion();
-            suggestion.key = String.valueOf(lead.Id);
-            suggestion.leadId = lead.Id;
-            suggestion.name = lead.Name;
-            suggestion.company = lead.Company;
-            suggestion.isHistorical = false;
-            suggestions.add(suggestion);
-        }
-        return suggestions;
-    }
-
-    public class ActivityProspectSuggestion {
-        @AuraEnabled public String key { get; set; }
-        @AuraEnabled public Id leadId { get; set; }
-        @AuraEnabled public String name { get; set; }
-        @AuraEnabled public String company { get; set; }
-        @AuraEnabled public String state { get; set; }
-        @AuraEnabled public String city { get; set; }
-        @AuraEnabled public Boolean isHistorical { get; set; }
-    }
-
-    private static String prospectIdentity(String name, String state, String city) {
-        List<String> identity = new List<String>();
-        for (String value : new List<String>{name, normalizeMexicanState(state), city}) {
-            identity.add(String.isBlank(value) ? '' : value.trim().replaceAll('\\s+', ' ').toLowerCase());
-        }
-        return EncodingUtil.convertToHex(Crypto.generateDigest('SHA-256', Blob.valueOf(JSON.serialize(identity))));
     }
 
     @AuraEnabled(cacheable=true)
@@ -1452,8 +1281,8 @@ public with sharing class ALMEX_AgendaDataController {
     private static List<Account> queryActivityClients(User currentUser, String searchTerm, Id clientId) {
         List<String> conditions = new List<String>();
         Map<String, Object> binds = new Map<String, Object>();
-        Set<Id> assignedClientIds = new Set<Id>();
         if (!hasManagementAccess(currentUser)) {
+            Set<Id> assignedClientIds = new Set<Id>();
             Id ownerId = currentUser.Id;
             for (Sucursal__c branch : [
                 SELECT Cuenta__c FROM Sucursal__c
@@ -1462,8 +1291,8 @@ public with sharing class ALMEX_AgendaDataController {
             ]) {
                 assignedClientIds.add(branch.Cuenta__c);
             }
-            // Incluye cuentas propias, asignadas como KAM y con sucursales propias.
-            conditions.add('(OwnerId = :ownerId OR KAM__c = :ownerId OR Id IN :assignedClientIds)');
+            // Incluye cuentas propias sin sucursales y cuentas con sucursales asignadas.
+            conditions.add('(OwnerId = :ownerId OR Id IN :assignedClientIds)');
             binds.put('ownerId', ownerId);
             binds.put('assignedClientIds', assignedClientIds);
         }
@@ -1484,68 +1313,7 @@ public with sharing class ALMEX_AgendaDataController {
             clientQuery += ' WHERE ' + String.join(conditions, ' AND ');
         }
         clientQuery += ' ORDER BY Name, Id LIMIT 8';
-        List<Account> readableClients = Database.queryWithBinds(clientQuery, binds, AccessLevel.USER_MODE);
-        if (assignedClientIds.isEmpty()) {
-            return readableClients;
-        }
-        // Excepción exclusiva del catálogo de Agendas: el propietario de una
-        // sucursal puede seleccionar a su cliente, aunque Account sea privado.
-        // No crea AccountShare ni modifica perfiles o permisos generales.
-        if (!Account.SObjectType.getDescribe().isAccessible() ||
-            !Account.Name.getDescribe().isAccessible()) {
-            throw new AuraHandledException('No tienes permiso para consultar nombres de clientes.');
-        }
-        Set<Id> catalogClientIds = new Set<Id>(assignedClientIds);
-        for (Account readableClient : readableClients) {
-            catalogClientIds.add(readableClient.Id);
-        }
-        return new AssignedBranchClientCatalog().queryNames(catalogClientIds, searchTerm, clientId);
-    }
-
-    // La elevación está aislada y privada. Solo expone Id/Name de clientes cuya
-    // sucursal pertenece a la sesión, o que la consulta USER_MODE ya autorizó.
-    private without sharing class AssignedBranchClientCatalog {
-        Database.SaveResult insertOwnedActivity(Actividad_de_Agenda__c activity) {
-            if (activity.Id != null || activity.Ejecutivo__c != UserInfo.getName()) {
-                throw new AuraHandledException('No puedes crear esta actividad para otro usuario.');
-            }
-            // Se preservan CRUD y FLS aunque la vinculación a Account necesite
-            // modo sistema. El folio autonumérico clonado nunca se reutiliza.
-            SObjectAccessDecision decision = Security.stripInaccessible(
-                AccessType.CREATABLE, new List<Actividad_de_Agenda__c>{activity}
-            );
-            Set<String> removed = decision.getRemovedFields().get('Actividad_de_Agenda__c');
-            if (removed != null) {
-                removed.remove('Name');
-                if (!removed.isEmpty()) {
-                    throw new AuraHandledException('No tienes permisos para todos los campos de la actividad.');
-                }
-            }
-            Actividad_de_Agenda__c safeActivity = (Actividad_de_Agenda__c) decision.getRecords()[0];
-            safeActivity.OwnerId = UserInfo.getUserId();
-            return Database.insert(safeActivity, AccessLevel.SYSTEM_MODE);
-        }
-
-        List<Account> queryNames(Set<Id> clientIds, String searchTerm, Id clientId) {
-            List<String> conditions = new List<String>{'Id IN :clientIds'};
-            Map<String, Object> binds = new Map<String, Object>{'clientIds' => clientIds};
-            if (clientId != null) {
-                conditions.add('Id = :clientId');
-                binds.put('clientId', clientId);
-            }
-            if (!String.isBlank(searchTerm)) {
-                List<String> tokens = searchTerm.split('\\s+');
-                for (Integer index = 0; index < Math.min(tokens.size(), 6); index++) {
-                    String key = 'catalogToken' + index;
-                    conditions.add('Name LIKE :' + key);
-                    binds.put(key, '%' + tokens[index] + '%');
-                }
-            }
-            return Database.queryWithBinds(
-                'SELECT Id, Name FROM Account WHERE ' + String.join(conditions, ' AND ') +
-                ' ORDER BY Name, Id LIMIT 8', binds, AccessLevel.SYSTEM_MODE
-            );
-        }
+        return Database.queryWithBinds(clientQuery, binds, AccessLevel.USER_MODE);
     }
 
     @AuraEnabled(cacheable=true)
@@ -1562,7 +1330,7 @@ public with sharing class ALMEX_AgendaDataController {
         Map<String, Object> queryBinds = new Map<String, Object>();
 
         if (!canSelectAnyBranch) {
-            conditions.add('(OwnerId = :ownerId OR Cuenta__r.KAM__c = :ownerId)');
+            conditions.add('OwnerId = :ownerId');
             queryBinds.put('ownerId', currentUser.Id);
         }
 

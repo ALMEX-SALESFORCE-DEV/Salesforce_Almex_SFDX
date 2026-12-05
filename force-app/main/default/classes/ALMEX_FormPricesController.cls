@@ -332,7 +332,10 @@ public with sharing class ALMEX_FormPricesController {
         requireText(input.city, 'Ciudad');
         requireText(input.unit, 'Unidad');
         requireText(input.supplier, 'Proveedor');
-        // La ubicación del proveedor es opcional cuando el ejecutivo no la conoce.
+        if (!isSupplierNotApplicable(input.supplier)) {
+            requireText(input.factoryState, 'Lugar de fabricación (Estado)');
+            requireText(input.factoryCity, 'Lugar de fabricación (Ciudad)');
+        }
 
         String productKey = normalizeProductKey(input.productName);
         if (productKey == 'almidon' || productKey == 'azucar') {

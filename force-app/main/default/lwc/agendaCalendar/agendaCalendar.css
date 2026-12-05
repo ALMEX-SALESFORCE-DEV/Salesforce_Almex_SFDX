@@ -388,10 +388,10 @@
 
 .activity-modal {
     position: fixed;
-    top: var(--agenda-modal-center-y, 50%);
-    left: var(--agenda-modal-center-x, 50%);
-    width: min(820px, calc(var(--agenda-modal-viewport-width, 100vw) - 32px));
-    max-height: calc(var(--agenda-modal-viewport-height, 100vh) - 48px);
+    top: 50%;
+    left: 50%;
+    width: min(820px, calc(100vw - 32px));
+    max-height: calc(100vh - 48px);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -404,7 +404,6 @@
 
 .activity-modal-header {
     min-height: 68px;
-    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -524,13 +523,11 @@
 
 .activity-form,
 .activity-action-form {
-    min-height: 0;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px;
     padding: 24px;
     overflow-y: auto;
-    overscroll-behavior-y: contain;
 }
 
 .activity-field {
@@ -1186,7 +1183,7 @@
 
 .activity-target-selector {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
 }
 
@@ -1403,56 +1400,6 @@
     background: #f3f7fc;
 }
 
-.activity-location-control {
-    position: relative;
-    min-width: 0;
-}
-
-.activity-location-control input:disabled {
-    color: #706e6b;
-    background: #f3f3f3;
-    cursor: not-allowed;
-}
-
-.location-results {
-    max-height: 240px;
-    border-color: #c8b9f6;
-}
-
-.location-option {
-    min-height: 38px;
-    font: inherit;
-    color: #253349;
-}
-
-.location-option.is-active,
-.location-option:focus-visible {
-    background: #f2efff;
-    outline: 2px solid #6559e8;
-    outline-offset: -2px;
-}
-
-.location-empty,
-.location-error {
-    padding: 10px 12px;
-    font-size: 12px;
-    color: #596273;
-}
-
-.location-error {
-    color: #b4232e;
-}
-
-.location-error button {
-    margin-left: 8px;
-    padding: 3px 9px;
-    color: #5a3fc0;
-    background: #ffffff;
-    border: 1px solid #c8b9f6;
-    border-radius: 5px;
-    cursor: pointer;
-}
-
 .account-result-icon {
     flex: 0 0 auto;
 }
@@ -1500,11 +1447,8 @@
 
    @media (max-width: 760px) {
     .activity-modal {
-        width: calc(var(--agenda-modal-viewport-width, 100vw) - 24px);
-        max-height: min(
-            calc(var(--agenda-modal-viewport-height, 100dvh) * 0.86),
-            calc(var(--agenda-modal-viewport-height, 100dvh) - 48px)
-        );
+        width: calc(100vw - 16px);
+        max-height: calc(100dvh - 16px);
     }
 
     .activity-modal-header {
