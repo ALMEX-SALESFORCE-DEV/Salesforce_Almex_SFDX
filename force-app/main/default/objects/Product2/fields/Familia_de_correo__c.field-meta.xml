@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Familia_de_correo__c</fullName>
+    <label>Familia de correo</label>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>JARABES</fullName>
+                <default>false</default>
+                <label>JARABES</label>
+            </value>
+            <value>
+                <fullName>POLVOS</fullName>
+                <default>false</default>
+                <label>POLVOS</label>
+            </value>
+            <value>
+                <fullName>COPRODUCTOS</fullName>
+                <default>false</default>
+                <label>COPRODUCTOS</label>
+            </value>
+            <value>
+                <fullName>PROMER</fullName>
+                <default>false</default>
+                <label>PROMER</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

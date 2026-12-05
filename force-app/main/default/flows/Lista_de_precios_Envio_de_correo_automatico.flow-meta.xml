@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <actionCalls>
-        <name>Copia_1_de_EnviarEmail</name>
+        <name>EnviarEmail_Coproductos</name>
         <label>EnviarEmail</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
@@ -12,25 +12,25 @@
             <name>recipientAddresses</name>
             <value>
                 <collectionElements>
+                    <stringValue>roberto.rodriguez@almidones.com.mx</stringValue>
+                </collectionElements>
+                <collectionElements>
+                    <stringValue>ahisar.huesca@almidones.com.mx</stringValue>
+                </collectionElements>
+                <collectionElements>
+                    <stringValue>jose.orozco@almidones.com.mx</stringValue>
+                </collectionElements>
+                <collectionElements>
+                    <stringValue>lilien.carpio@almidones.com.mx</stringValue>
+                </collectionElements>
+                <collectionElements>
+                    <stringValue>itzia.anaya@almidones.com.mx </stringValue>
+                </collectionElements>
+                <collectionElements>
                     <stringValue>yuli.becerra@almidones.com.mx</stringValue>
                 </collectionElements>
                 <collectionElements>
-                    <stringValue>‎blanca.peraza@almidones.com.mx‎</stringValue>
-                </collectionElements>
-                <collectionElements>
-                    <stringValue>‎facturacion@almidones.com.mx‎</stringValue>
-                </collectionElements>
-                <collectionElements>
-                    <stringValue>‎itzia.anaya@almidones.com.mx‎</stringValue>
-                </collectionElements>
-                <collectionElements>
-                    <stringValue>‎lilien.carpio@almidones.com.mx‎</stringValue>
-                </collectionElements>
-                <collectionElements>
-                    <stringValue>‎credito@almidones.com.mx‎</stringValue>
-                </collectionElements>
-                <collectionElements>
-                    <stringValue>‎alertas.integraciones@almidones.com.mx‎</stringValue>
+                    <stringValue>francis.morales@almidones.com.mx</stringValue>
                 </collectionElements>
             </value>
         </inputParameters>
@@ -76,98 +76,16 @@
         <inputParameters>
             <name>useLineBreaks</name>
             <value>
-                <booleanValue>true</booleanValue>
-            </value>
-        </inputParameters>
-        <nameSegment>emailSimple</nameSegment>
-        <offset>0</offset>
-        <versionString>2.0.1</versionString>
-    </actionCalls>
-    <actionCalls>
-        <name>Copia_2_de_EnviarEmail</name>
-        <label>EnviarEmail</label>
-        <locationX>0</locationX>
-        <locationY>0</locationY>
-        <actionName>emailSimple</actionName>
-        <actionType>emailSimple</actionType>
-        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
-        <inputParameters>
-            <name>recipientAddresses</name>
-            <value>
-                <collectionElements>
-                    <stringValue>yuli.becerra@almidones.com.mx</stringValue>
-                </collectionElements>
-                <collectionElements>
-                    <stringValue>‎blanca.peraza@almidones.com.mx‎</stringValue>
-                </collectionElements>
-                <collectionElements>
-                    <stringValue>‎credito@almidones.com.mx‎</stringValue>
-                </collectionElements>
-                <collectionElements>
-                    <stringValue>‎facturacion@almidones.com.mx‎</stringValue>
-                </collectionElements>
-                <collectionElements>
-                    <stringValue>‎itzia.anaya@almidones.com.mx‎</stringValue>
-                </collectionElements>
-                <collectionElements>
-                    <stringValue>‎lilien.carpio@almidones.com.mx‎</stringValue>
-                </collectionElements>
-                <collectionElements>
-                    <stringValue>‎polvos_sac@almidones.com.mx‎</stringValue>
-                </collectionElements>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>senderType</name>
-            <value>
-                <inputConfiguratorMode>Custom</inputConfiguratorMode>
-                <stringValue>OrgWideEmailAddress</stringValue>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>senderAddress</name>
-            <value>
-                <inputConfiguratorMode>Custom</inputConfiguratorMode>
-                <stringValue>admin.apps@almidones.com.mx</stringValue>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>composeEmailContent</name>
-            <value>
-                <stringValue>True</stringValue>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>emailSubject</name>
-            <value>
-                <elementReference>AsuntoParaCorreo</elementReference>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>emailBody</name>
-            <value>
-                <elementReference>Cuerpoparamensaje</elementReference>
+                <booleanValue>false</booleanValue>
                 <inputConfiguratorMode>Resource</inputConfiguratorMode>
             </value>
         </inputParameters>
-        <inputParameters>
-            <name>sendRichBody</name>
-            <value>
-                <booleanValue>true</booleanValue>
-            </value>
-        </inputParameters>
-        <inputParameters>
-            <name>useLineBreaks</name>
-            <value>
-                <booleanValue>true</booleanValue>
-            </value>
-        </inputParameters>
         <nameSegment>emailSimple</nameSegment>
         <offset>0</offset>
         <versionString>2.0.1</versionString>
     </actionCalls>
     <actionCalls>
-        <name>EnviarEmail</name>
+        <name>EnviarEmail_Jarabes</name>
         <label>EnviarEmail</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
@@ -178,10 +96,7 @@
             <name>recipientAddresses</name>
             <value>
                 <collectionElements>
-                    <stringValue>alan.castillo@etlcloudmx.com</stringValue>
-                </collectionElements>
-                <collectionElements>
-                    <stringValue>yuli.becerra@almidones.com.mx</stringValue>
+                    <stringValue>‎yuli.becerra@almidones.com.mx‎</stringValue>
                 </collectionElements>
                 <collectionElements>
                     <stringValue>‎blanca.peraza@almidones.com.mx‎</stringValue>
@@ -245,7 +160,170 @@
         <inputParameters>
             <name>useLineBreaks</name>
             <value>
+                <booleanValue>false</booleanValue>
+                <inputConfiguratorMode>Resource</inputConfiguratorMode>
+            </value>
+        </inputParameters>
+        <nameSegment>emailSimple</nameSegment>
+        <offset>0</offset>
+        <versionString>2.0.1</versionString>
+    </actionCalls>
+    <actionCalls>
+        <name>EnviarEmail_Polvos</name>
+        <label>EnviarEmail</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <actionName>emailSimple</actionName>
+        <actionType>emailSimple</actionType>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>recipientAddresses</name>
+            <value>
+                <collectionElements>
+                    <stringValue>‎yuli.becerra@almidones.com.mx‎</stringValue>
+                </collectionElements>
+                <collectionElements>
+                    <stringValue>‎blanca.peraza@almidones.com.mx‎</stringValue>
+                </collectionElements>
+                <collectionElements>
+                    <stringValue>‎credito@almidones.com.mx‎</stringValue>
+                </collectionElements>
+                <collectionElements>
+                    <stringValue>‎facturacion@almidones.com.mx‎</stringValue>
+                </collectionElements>
+                <collectionElements>
+                    <stringValue>‎itzia.anaya@almidones.com.mx‎</stringValue>
+                </collectionElements>
+                <collectionElements>
+                    <stringValue>‎lilien.carpio@almidones.com.mx‎</stringValue>
+                </collectionElements>
+                <collectionElements>
+                    <stringValue>‎polvos_sac@almidones.com.mx‎</stringValue>
+                </collectionElements>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>senderType</name>
+            <value>
+                <inputConfiguratorMode>Custom</inputConfiguratorMode>
+                <stringValue>OrgWideEmailAddress</stringValue>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>senderAddress</name>
+            <value>
+                <inputConfiguratorMode>Custom</inputConfiguratorMode>
+                <stringValue>admin.apps@almidones.com.mx</stringValue>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>composeEmailContent</name>
+            <value>
+                <stringValue>True</stringValue>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>emailSubject</name>
+            <value>
+                <elementReference>AsuntoParaCorreo</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>emailBody</name>
+            <value>
+                <elementReference>Cuerpoparamensaje</elementReference>
+                <inputConfiguratorMode>Resource</inputConfiguratorMode>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>sendRichBody</name>
+            <value>
                 <booleanValue>true</booleanValue>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>useLineBreaks</name>
+            <value>
+                <booleanValue>false</booleanValue>
+                <inputConfiguratorMode>Resource</inputConfiguratorMode>
+            </value>
+        </inputParameters>
+        <nameSegment>emailSimple</nameSegment>
+        <offset>0</offset>
+        <versionString>2.0.1</versionString>
+    </actionCalls>
+    <actionCalls>
+        <name>EnviarEmail_PROMER</name>
+        <label>EnviarEmail</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <actionName>emailSimple</actionName>
+        <actionType>emailSimple</actionType>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>recipientAddresses</name>
+            <value>
+                <collectionElements>
+                    <stringValue>cristhian.agustin@promer.mx</stringValue>
+                </collectionElements>
+                <collectionElements>
+                    <stringValue>carlos.trevino@promer.mx</stringValue>
+                </collectionElements>
+                <collectionElements>
+                    <stringValue>lilien.carpio@almidones.com.mx</stringValue>
+                </collectionElements>
+                <collectionElements>
+                    <stringValue>itzia.anaya@almidones.com.mx</stringValue>
+                </collectionElements>
+                <collectionElements>
+                    <stringValue>yuli.becerra@almidones.com.mx</stringValue>
+                </collectionElements>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>senderType</name>
+            <value>
+                <inputConfiguratorMode>Custom</inputConfiguratorMode>
+                <stringValue>OrgWideEmailAddress</stringValue>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>senderAddress</name>
+            <value>
+                <inputConfiguratorMode>Custom</inputConfiguratorMode>
+                <stringValue>admin.apps@almidones.com.mx</stringValue>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>composeEmailContent</name>
+            <value>
+                <stringValue>True</stringValue>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>emailSubject</name>
+            <value>
+                <elementReference>AsuntoParaCorreo</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>emailBody</name>
+            <value>
+                <elementReference>Cuerpoparamensaje</elementReference>
+                <inputConfiguratorMode>Resource</inputConfiguratorMode>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>sendRichBody</name>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>useLineBreaks</name>
+            <value>
+                <booleanValue>false</booleanValue>
+                <inputConfiguratorMode>Resource</inputConfiguratorMode>
             </value>
         </inputParameters>
         <nameSegment>emailSimple</nameSegment>
@@ -260,7 +338,7 @@
         <locationX>0</locationX>
         <locationY>0</locationY>
         <assignmentItems>
-            <assignToReference>LineasDeCorreo</assignToReference>
+            <assignToReference>TextoLineasCorreo</assignToReference>
             <operator>Add</operator>
             <value>
                 <elementReference>ValoresDeLaLinea</elementReference>
@@ -271,132 +349,70 @@
         </connector>
     </assignments>
     <decisions>
-        <name>Familia</name>
-        <label>Familia</label>
+        <name>Familia_de_correos</name>
+        <label>Familia de correos</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <defaultConnectorLabel>Resultado predeterminado</defaultConnectorLabel>
         <rules>
-            <name>Fructosa_55_42_y_Glucosas</name>
-            <conditionLogic>or</conditionLogic>
-            <conditions>
-                <leftValueReference>ObtenerCotizaci_n.Opportunity.Familia_de_productos__c</leftValueReference>
-                <operator>EqualTo</operator>
-                <rightValue>
-                    <stringValue>ALTA FRUCTOSA 42 GRANEL</stringValue>
-                </rightValue>
-            </conditions>
-            <conditions>
-                <leftValueReference>ObtenerCotizaci_n.Opportunity.Familia_de_productos__c</leftValueReference>
-                <operator>EqualTo</operator>
-                <rightValue>
-                    <stringValue>ALTA FRUCTOSA 42 PNC</stringValue>
-                </rightValue>
-            </conditions>
-            <conditions>
-                <leftValueReference>ObtenerCotizaci_n.Opportunity.Familia_de_productos__c</leftValueReference>
-                <operator>EqualTo</operator>
-                <rightValue>
-                    <stringValue>GLUCOSA 23-28 DE GRANEL</stringValue>
-                </rightValue>
-            </conditions>
-            <conditions>
-                <leftValueReference>ObtenerCotizaci_n.Opportunity.Familia_de_productos__c</leftValueReference>
-                <operator>EqualTo</operator>
-                <rightValue>
-                    <stringValue>GLUCOSA 43 BE GRANEL</stringValue>
-                </rightValue>
-            </conditions>
-            <conditions>
-                <leftValueReference>ObtenerCotizaci_n.Opportunity.Familia_de_productos__c</leftValueReference>
-                <operator>EqualTo</operator>
-                <rightValue>
-                    <stringValue>GLUCOSA 43 BE PNC</stringValue>
-                </rightValue>
-            </conditions>
-            <conditions>
-                <leftValueReference>ObtenerCotizaci_n.Opportunity.Familia_de_productos__c</leftValueReference>
-                <operator>EqualTo</operator>
-                <rightValue>
-                    <stringValue>GLUCOSA 44 BE GRANEL</stringValue>
-                </rightValue>
-            </conditions>
-            <conditions>
-                <leftValueReference>ObtenerCotizaci_n.Opportunity.Familia_de_productos__c</leftValueReference>
-                <operator>EqualTo</operator>
-                <rightValue>
-                    <stringValue>GLUCOSA 44 BE PNC</stringValue>
-                </rightValue>
-            </conditions>
-            <connector>
-                <targetReference>EnviarEmail</targetReference>
-            </connector>
-            <label>Fructosa 55-42 y Glucosas</label>
-        </rules>
-        <rules>
-            <name>crystar_clintose_anchor_dextrosa_almidon_alcohol</name>
-            <conditionLogic>or</conditionLogic>
-            <conditions>
-                <leftValueReference>ObtenerCotizaci_n.Opportunity.Familia_de_productos__c</leftValueReference>
-                <operator>EqualTo</operator>
-                <rightValue>
-                    <stringValue>ALMIDON DE MAIZ BP 25 KG</stringValue>
-                </rightValue>
-            </conditions>
-            <conditions>
-                <leftValueReference>ObtenerCotizaci_n.Opportunity.Familia_de_productos__c</leftValueReference>
-                <operator>EqualTo</operator>
-                <rightValue>
-                    <stringValue>ALMIDON DE MAIZ GRANEL</stringValue>
-                </rightValue>
-            </conditions>
-            <conditions>
-                <leftValueReference>ObtenerCotizaci_n.Opportunity.Familia_de_productos__c</leftValueReference>
-                <operator>EqualTo</operator>
-                <rightValue>
-                    <stringValue>ALMIDON DE MAIZ PNC</stringValue>
-                </rightValue>
-            </conditions>
-            <conditions>
-                <leftValueReference>ObtenerCotizaci_n.Opportunity.Familia_de_productos__c</leftValueReference>
-                <operator>EqualTo</operator>
-                <rightValue>
-                    <stringValue>ALMIDON DE MAIZ SS1T</stringValue>
-                </rightValue>
-            </conditions>
-            <conditions>
-                <leftValueReference>ObtenerCotizaci_n.Opportunity.Familia_de_productos__c</leftValueReference>
-                <operator>EqualTo</operator>
-                <rightValue>
-                    <stringValue>ALMIDON DE MAIZ SS 500 KG</stringValue>
-                </rightValue>
-            </conditions>
-            <conditions>
-                <leftValueReference>ObtenerCotizaci_n.Opportunity.Familia_de_productos__c</leftValueReference>
-                <operator>EqualTo</operator>
-                <rightValue>
-                    <stringValue>FRUCTOSA CRISTALINA BP</stringValue>
-                </rightValue>
-            </conditions>
-            <connector>
-                <targetReference>Copia_2_de_EnviarEmail</targetReference>
-            </connector>
-            <label>crystar clintose  anchor  dextrosa  almidon  alcohol</label>
-        </rules>
-        <rules>
-            <name>N_A</name>
+            <name>JARABES</name>
             <conditionLogic>and</conditionLogic>
             <conditions>
-                <leftValueReference>ObtenerCotizaci_n.Opportunity.Familia_de_productos__c</leftValueReference>
+                <leftValueReference>ObtenerCotizaci_n.Opportunity.Producto__r.Producto_Principal__r.Familia_de_correo__c</leftValueReference>
                 <operator>EqualTo</operator>
                 <rightValue>
-                    <stringValue>N/A</stringValue>
+                    <stringValue>COPRODUCTOS</stringValue>
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>Copia_1_de_EnviarEmail</targetReference>
+                <targetReference>EnviarEmail_Jarabes</targetReference>
             </connector>
-            <label>N/A</label>
+            <label>JARABES</label>
+        </rules>
+        <rules>
+            <name>POLVOS</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>ObtenerCotizaci_n.Opportunity.Producto__r.Familia_de_correo__c</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>POLVOS</stringValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>EnviarEmail_Polvos</targetReference>
+            </connector>
+            <label>POLVOS</label>
+        </rules>
+        <rules>
+            <name>COPRODUCTOS</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>ObtenerFamiliaSiCoproductos.Product2.Familia_de_correo__c</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>COPRODUCTOS</stringValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>EnviarEmail_Coproductos</targetReference>
+            </connector>
+            <label>COPRODUCTOS</label>
+        </rules>
+        <rules>
+            <name>PROMER</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>ObtenerCotizaci_n.Opportunity.Producto__r.Familia_de_correo__c</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>PROMER</stringValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>EnviarEmail_PROMER</targetReference>
+            </connector>
+            <label>PROMER</label>
         </rules>
     </decisions>
     <environments>Default</environments>
@@ -404,6 +420,11 @@
         <name>AgregarEncabezados</name>
         <dataType>String</dataType>
         <expression>&quot;---- Cliente ---- | ---- Fecha Inicio ---- | ---- Fecha fin ---- | ---- Artículo ---- |  ---- Descripción producto ---- | ---- Moneda ---- | ---- Ship to ---- | ---- Nombre sucursal ---- | ---- Precio facturado ---- |  ----- Volumen ------ | &quot; &amp; BR() &amp; &quot;_________________________________________________________________&quot; &amp; BR()</expression>
+    </formulas>
+    <formulas>
+        <name>URLCotizacion</name>
+        <dataType>String</dataType>
+        <expression>LEFT({!$Api.Partner_Server_URL_260}, FIND(&apos;/services&apos;, {!$Api.Partner_Server_URL_260})) &amp; {!recordId}</expression>
     </formulas>
     <interviewLabel>Lista de precios: Envio de correo automatico {!$Flow.CurrentDateTime}</interviewLabel>
     <label>Lista de precios: Envio de correo automatico</label>
@@ -418,7 +439,7 @@
             <targetReference>AsignarValores</targetReference>
         </nextValueConnector>
         <noMoreValuesConnector>
-            <targetReference>Familia</targetReference>
+            <targetReference>ObtenerFamiliaSiCoproductos</targetReference>
         </noMoreValuesConnector>
     </loops>
     <processMetadataValues>
@@ -483,6 +504,27 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <recordLookups>
+        <name>ObtenerFamiliaSiCoproductos</name>
+        <label>ObtenerFamiliaSiCoproductos</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Familia_de_correos</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>QuoteId</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>ObtenerCotizaci_n.Id</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>QuoteLineItem</object>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+    <recordLookups>
         <name>ObtenerListaDePrecios</name>
         <label>ObtenerListaDePrecios</label>
         <locationX>0</locationX>
@@ -531,7 +573,7 @@
             <targetReference>ObtenerListaDePrecios</targetReference>
         </connector>
     </start>
-    <status>Active</status>
+    <status>Draft</status>
     <textTemplates>
         <name>AsuntoParaCorreo</name>
         <isViewedAsPlainText>true</isViewedAsPlainText>
@@ -539,13 +581,99 @@
     </textTemplates>
     <textTemplates>
         <name>Cuerpoparamensaje</name>
-        <isViewedAsPlainText>false</isViewedAsPlainText>
-        <text>&lt;p&gt;&lt;strong&gt;Unidad de negocio: &lt;/strong&gt;{!ObtenerCotizaci_n.Opportunity.Unidad_de_negocio_Picklist__c}&lt;/p&gt;&lt;p&gt;&lt;br&gt;&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Cliente:&lt;/strong&gt; {!ObtenerCotizaci_n.Opportunity.Account.Name}&lt;/p&gt;&lt;p&gt;&lt;br&gt;&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Vigencia Inicio:&lt;/strong&gt; {!ObtenerListaDePrecios.Fecha_de_inicio__c}&lt;/p&gt;&lt;p&gt;&lt;br&gt;&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Vigencia Fin:&lt;/strong&gt; {!ObtenerListaDePrecios.Fecha_de_Fin__c}&lt;/p&gt;&lt;p&gt;&lt;br&gt;&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Código de producto:&lt;/strong&gt; {!ObtenerCotizaci_n.Opportunity.Producto__r.ProductCode}&lt;/p&gt;&lt;p&gt;&lt;br&gt;&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Nombre de producto:&lt;/strong&gt; {!ObtenerCotizaci_n.Producto_cotizado__c}&lt;/p&gt;&lt;p&gt;&lt;br&gt;&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Monedad: &lt;/strong&gt;{!ObtenerCotizaci_n.Moneda__c}&lt;/p&gt;&lt;p&gt;&lt;br&gt;&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Unidad de medida: &lt;/strong&gt;{!ObtenerCotizaci_n.Unidad_de_medida__c}&lt;/p&gt;&lt;p&gt;&lt;br&gt;&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Precios: &lt;/strong&gt;&lt;/p&gt;&lt;p&gt;&lt;br&gt;&lt;/p&gt;&lt;p&gt;{!LineasDeCorreo}&lt;/p&gt;&lt;p&gt;&lt;br&gt;&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Volumen: &lt;/strong&gt;{!ObtenerCotizaci_n.Volumen_total__c}&lt;/p&gt;</text>
+        <isViewedAsPlainText>true</isViewedAsPlainText>
+        <text>&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;head&gt;
+&lt;style&gt;
+  .tbl td { padding: 10px; border-bottom: 1px solid #eeeeee; font-size: 14px; }
+  .lbl { width: 40%; font-weight: bold; color: #555555; }
+  .val { width: 60%; color: #333333; }
+  .ptbl { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  .ptbl th { background-color: #f4f7f6; color: #333333; font-size: 12px; font-weight: bold; padding: 8px; text-align: left; border-bottom: 2px solid #dddddd; }
+  .ptbl td { padding: 8px; font-size: 13px; border-bottom: 1px solid #eeeeee; }
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body style=&quot;margin:0;padding:0;background-color:#f4f7f6;font-family:Arial,sans-serif;color:#333333;&quot;&gt;
+&lt;table width=&quot;100%&quot; border=&quot;0&quot; cellspacing=&quot;0&quot; cellpadding=&quot;0&quot; style=&quot;background-color:#f4f7f6;padding:20px;&quot;&gt;
+  &lt;tr&gt;
+    &lt;td align=&quot;center&quot;&gt;
+      &lt;table width=&quot;600&quot; border=&quot;0&quot; cellspacing=&quot;0&quot; cellpadding=&quot;0&quot; style=&quot;background-color:#ffffff;border-radius:8px;overflow:hidden;&quot;&gt;
+        &lt;tr&gt;
+          &lt;td align=&quot;center&quot;&gt;
+            &lt;img src=&quot;https://force-app-5145.file.force.com/sfc/dist/version/renditionDownload?rendition=ORIGINAL_Png&amp;versionId=068V500000O8yvp&amp;operationContext=DELIVERY&amp;contentId=05TV500000YhZMT&amp;page=0&amp;d=/a/V5000002v6sL/gJSh3yhoIfvWZi3smzkNUT17DvxxB.ADg7jJyr2RXH0&amp;oid=00DHu000007vn2z&amp;dpt=null&amp;viewId=&quot; alt=&quot;Activación de Precio&quot; style=&quot;width:100%;max-width:600px;height:auto;display:block;&quot; /&gt;
+          &lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+          &lt;td style=&quot;padding:30px;&quot;&gt;
+            &lt;p style=&quot;font-size:16px;margin-top:0;margin-bottom:20px;&quot;&gt;Se ha registrado una nueva activación de precio con los siguientes detalles:&lt;/p&gt;
+            &lt;table class=&quot;tbl&quot; width=&quot;100%&quot; border=&quot;0&quot; cellspacing=&quot;0&quot; cellpadding=&quot;0&quot;&gt;
+              &lt;tr&gt;
+                &lt;td class=&quot;lbl&quot;&gt;Unidad de negocio:&lt;/td&gt;
+                &lt;td class=&quot;val&quot;&gt;{!ObtenerCotizaci_n.Opportunity.Unidad_de_negocio_Picklist__c}&lt;/td&gt;
+              &lt;/tr&gt;
+              &lt;tr&gt;
+                &lt;td class=&quot;lbl&quot;&gt;Cliente:&lt;/td&gt;
+                &lt;td class=&quot;val&quot;&gt;{!ObtenerCotizaci_n.Opportunity.Account.Name}&lt;/td&gt;
+              &lt;/tr&gt;
+              &lt;tr&gt;
+                &lt;td class=&quot;lbl&quot;&gt;Vigencia:&lt;/td&gt;
+                &lt;td class=&quot;val&quot;&gt;{!ObtenerListaDePrecios.Fecha_de_inicio__c} al {!ObtenerListaDePrecios.Fecha_de_Fin__c}&lt;/td&gt;
+              &lt;/tr&gt;
+              &lt;tr&gt;
+                &lt;td class=&quot;lbl&quot;&gt;Producto:&lt;/td&gt;
+                &lt;td class=&quot;val&quot;&gt;[{!ObtenerCotizaci_n.Opportunity.Producto__r.ProductCode}] {!ObtenerCotizaci_n.Opportunity.Producto__r.Name}&lt;/td&gt;
+              &lt;/tr&gt;
+              &lt;tr&gt;
+                &lt;td class=&quot;lbl&quot;&gt;Condiciones Comerciales:&lt;/td&gt;
+                &lt;td class=&quot;val&quot;&gt;{!ObtenerListaDePrecios.Moneda__c} / {!ObtenerCotizaci_n.Unidad_de_medida__c}&lt;/td&gt;
+              &lt;/tr&gt;
+              &lt;tr&gt;
+                &lt;td class=&quot;lbl&quot;&gt;Volumen:&lt;/td&gt;
+                &lt;td class=&quot;val&quot;&gt;{!ObtenerCotizaci_n.Volumen_total__c}&lt;/td&gt;
+              &lt;/tr&gt;
+              &lt;tr&gt;
+                &lt;td colspan=&quot;2&quot; style=&quot;padding-top:15px;border-bottom:none;&quot;&gt;
+                  &lt;strong style=&quot;color:#555555;&quot;&gt;Precio de Referencia:&lt;/strong&gt;
+                  &lt;table class=&quot;ptbl&quot; border=&quot;0&quot; cellspacing=&quot;0&quot; cellpadding=&quot;0&quot;&gt;
+                    &lt;tr&gt;
+                      &lt;th&gt;Ship to id&lt;/th&gt;
+                      &lt;th&gt;Nombre de sitio&lt;/th&gt;
+                      &lt;th&gt;Unidad de medida&lt;/th&gt;
+                      &lt;th&gt;Precio&lt;/th&gt;
+                    &lt;/tr&gt;
+                    {!TextoLineasCorreo}
+                  &lt;/table&gt;
+                &lt;/td&gt;
+              &lt;/tr&gt;
+            &lt;/table&gt;
+            &lt;p style=&quot;font-size:14px;margin-top:25px;color:#666666;text-align:center;&quot;&gt;Puede revisar los detalles del registro directamente en &lt;strong&gt;Salesforce&lt;/strong&gt;:&lt;/p&gt;
+            &lt;table width=&quot;100%&quot; border=&quot;0&quot; cellspacing=&quot;0&quot; cellpadding=&quot;0&quot; style=&quot;margin:15px 0 10px 0;&quot;&gt;
+              &lt;tr&gt;
+                &lt;td align=&quot;center&quot;&gt;
+                  &lt;a href=&quot;{!URLCotizacion}&quot; target=&quot;_blank&quot; style=&quot;background-color:#d32f2f;color:#ffffff;padding:12px 28px;text-decoration:none;border-radius:5px;font-weight:bold;font-size:14px;display:inline-block;&quot;&gt;Ver Registro en Salesforce&lt;/a&gt;
+                &lt;/td&gt;
+              &lt;/tr&gt;
+            &lt;/table&gt;
+          &lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+          &lt;td style=&quot;background-color:#f9f9f9;padding:20px;text-align:justify;border-top:1px solid #dddddd;font-size:10px;color:#888888;line-height:1.4;&quot;&gt;
+            &lt;p style=&quot;margin:0 0 10px 0;&quot;&gt;Almidones Mexicanos, S.A. de C.V. es responsable del manejo de sus datos personales de acuerdo con la legislación aplicable, puede acceder a nuestro Aviso de Privacidad en la siguiente liga: &lt;a href=&quot;https://www.almidones.com.mx/Docum/Aviso_de_Privacidad_Clientes_Almex_.pdf&quot; style=&quot;color:#004080;&quot; target=&quot;_blank&quot;&gt;Aviso de Privacidad&lt;/a&gt;. Este mensaje y cualquier archivo anexo son de carácter privado, para uso exclusivo del destinatario referenciado.&lt;/p&gt;
+            &lt;p style=&quot;margin:0;&quot;&gt;Almidones Mexicanos, S.A. de C.V. is responsible for handling your personal data in accordance to applicable legislation, you can access our Privacy Notice through the following link: &lt;a href=&quot;https://www.almidones.com.mx/Docum/Aviso_de_Privacidad_Clientes_Almex_Ingles.pdf&quot; style=&quot;color:#004080;&quot; target=&quot;_blank&quot;&gt;Privacy Notice&lt;/a&gt;.&lt;/p&gt;
+          &lt;/td&gt;
+        &lt;/tr&gt;
+      &lt;/table&gt;
+    &lt;/td&gt;
+  &lt;/tr&gt;
+&lt;/table&gt;
+&lt;/body&gt;
+&lt;/html&gt;</text>
     </textTemplates>
     <textTemplates>
         <name>ValoresDeLaLinea</name>
-        <isViewedAsPlainText>false</isViewedAsPlainText>
-        <text>&lt;p&gt;{!AgregarPartidasDePresupuesto.Customer_Site_Name__r.N_mero_de_sitio__c}-{!AgregarPartidasDePresupuesto.Customer_Site_Name__r.Name}-{!ObtenerCotizaci_n.Unidad_de_Medida_Oracle__c}-${!AgregarPartidasDePresupuesto.Precio_facturado__c}-{!AgregarPartidasDePresupuesto.Moneda__c}&lt;/p&gt;&lt;p&gt;&lt;br&gt;&lt;/p&gt;</text>
+        <isViewedAsPlainText>true</isViewedAsPlainText>
+        <text>&lt;tr&gt;&lt;td&gt;{!AgregarPartidasDePresupuesto.Customer_Site_Name__r.N_mero_de_sitio__c}&lt;/td&gt;&lt;td&gt;{!AgregarPartidasDePresupuesto.Customer_Site_Name__r.Name}&lt;/td&gt;&lt;td&gt;{!ObtenerCotizaci_n.Unidad_de_Medida_Oracle__c}&lt;/td&gt;&lt;td style=&quot;color:#00732c;font-weight:bold;&quot;&gt;${!AgregarPartidasDePresupuesto.ListPrice} {!AgregarPartidasDePresupuesto.Moneda__c}&lt;/td&gt;&lt;/tr&gt;</text>
     </textTemplates>
     <variables>
         <name>LineasDeCorreo</name>
@@ -559,6 +687,13 @@
         <dataType>String</dataType>
         <isCollection>false</isCollection>
         <isInput>true</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <name>TextoLineasCorreo</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
         <isOutput>false</isOutput>
     </variables>
 </Flow>

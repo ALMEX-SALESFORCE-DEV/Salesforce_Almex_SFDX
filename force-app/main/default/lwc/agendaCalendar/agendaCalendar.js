@@ -1,6 +1,5 @@
 import { LightningElement } from 'lwc';
 import getCurrentUser from '@salesforce/apex/ALMEX_AgendaDataController.getCurrentUser';
-import sessionUserId from '@salesforce/user/Id';
 import { loadScript, loadStyle } from 'lightning/platformResourceLoader';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import {
@@ -21,7 +20,6 @@ import {
 } from 'c/agendaUtils';
 import agendaCalendarStyles from '@salesforce/resourceUrl/agendaCalendarStyles';
 import fullCalendarResource from '@salesforce/resourceUrl/fullCalendar';
-import { loadAgendaLocationCatalog } from './agendaLocations';
 
 const NOTES_MAX_LENGTH = 32768;
 const ACTION_JUSTIFICATION_MAX_LENGTH = 1000;
@@ -41,7 +39,6 @@ export default class AgendaCalendar extends LightningElement {
     calendar;
     calendarResizeObserver;
     calendarResizeFrame;
-    activityModalViewportListeners;
     libraryLoaded = false;
     currentMonthDate = '';
 
@@ -71,14 +68,6 @@ export default class AgendaCalendar extends LightningElement {
     prospectSearchError = '';
     prospectSearchTimer;
     prospectSearchRequest = 0;
-    locationCatalog = [];
-    isLocationCatalogLoading = false;
-    locationCatalogError = '';
-    locationCatalogLoadPromise;
-    prospectStateSearch = '';
-    prospectCitySearch = '';
-    openLocationField = '';
-    activeLocationIndex = -1;
 
     calendarTitle = '';
     totalActivities = 0;
@@ -104,9 +93,8 @@ export default class AgendaCalendar extends LightningElement {
     notesDictationHasText = false;
     speechDictationTarget = 'notes';
 
-    currentUserId = sessionUserId;
+currentUserId = '';
     currentUserName = '';
-    currentUserRequest;
     currentUserExecutiveAliases = [];
     isViewingActivity = false;
     selectedActivityId = '';
@@ -233,24 +221,9 @@ export default class AgendaCalendar extends LightningElement {
         );
     }
 
-    loadCurrentUser() {
-        if (this.currentUserRequest) {
-            return this.currentUserRequest;
-        }
-        this.currentUserRequest = this.fetchCurrentUser();
-        return this.currentUserRequest;
-    }
-
-    async fetchCurrentUser() {
+    async loadCurrentUser() {
         try {
             const currentUser = await getCurrentUser();
-
-            // Nunca tomar la identidad de una respuesta de otra sesión,
-            // incluso si el contenedor móvil conserva datos anteriores.
-            if (!sessionUserId || !currentUser?.Name ||
-                String(currentUser?.Id || '').slice(0, 15) !== String(sessionUserId).slice(0, 15)) {
-                throw new Error('La identidad recibida no coincide con tu sesión. Actualiza Agendas e inténtalo de nuevo.');
-            }
 
             this.currentUserId = currentUser.Id;
             this.currentUserName = currentUser.Name;
@@ -266,27 +239,18 @@ export default class AgendaCalendar extends LightningElement {
                 }
             ];
 
-            if (!this.isViewingActivity) {
-                this.activityForm = {
-                    ...this.activityForm,
-                    executive: currentUser.Id
-                };
-            }
-            return true;
+            this.activityForm = {
+                ...this.activityForm,
+                executive: currentUser.Id
+            };
         } catch (error) {
-            this.currentUserName = '';
-            this.currentUserExecutiveAliases = [];
-            this.executives = [];
             console.error('Error obteniendo usuario:', error);
 
             this.showToast(
                 'Error',
-                error?.message || 'No fue posible obtener el usuario actual.',
+                'No fue posible obtener el usuario actual.',
                 'error'
             );
-            return false;
-        } finally {
-            this.currentUserRequest = undefined;
         }
     }
 
@@ -621,13 +585,8 @@ export default class AgendaCalendar extends LightningElement {
     }
 
     async renderedCallback() {
-        this.syncActivityModalViewport();
         // Los textarea nativos usan la propiedad .value, también durante el dictado.
         this.syncNotesInputValue();
-        const activitySelect = this.template.querySelector('[data-element="activity-type"]');
-        if (activitySelect && activitySelect.value !== this.activityForm.activity) {
-            activitySelect.value = this.activityForm.activity || '';
-        }
         if (this.showBranchResults && this.activeBranchIndex >= 0) {
             this.template.querySelector('.branch-result.is-active')?.scrollIntoView?.({ block: 'nearest' });
         }
@@ -1065,7 +1024,7 @@ export default class AgendaCalendar extends LightningElement {
         return view.title;
     }
 
-    async openActivityModal(selectedDate) {
+    openActivityModal(selectedDate) {
         if (selectedDate < this.minimumActivityDate) {
             this.showToast(
                 'Fecha no disponible',
@@ -1075,11 +1034,6 @@ export default class AgendaCalendar extends LightningElement {
 
             return;
         }
-
-        // El contenedor móvil puede conservar el componente al cambiar de cuenta.
-        // Revalidar en cada apertura, aunque ya exista un nombre cargado.
-        const identityReady = await this.loadCurrentUser();
-        if (!identityReady) return;
 
         this.activityForm = {
             ...this.getEmptyActivityForm(),
@@ -1092,63 +1046,11 @@ export default class AgendaCalendar extends LightningElement {
         this.resetBranchSelection();
         this.resetProspectSelection();
 
-        this.resetProspectLocation();
-
-        this.selectedActivityId = '';
-        this.activityAction = '';
         this.isViewingActivity = false;
         this.isActivityModalOpen = true;
     }
 
-    syncActivityModalViewport() {
-        if (!this.template.querySelector('.activity-modal')) {
-            this.stopActivityModalViewportTracking();
-            return;
-        }
-
-        if (!this.activityModalViewportListeners) {
-            const viewport = window.visualViewport;
-            const handler = () => this.updateActivityModalViewport();
-            window.addEventListener('resize', handler);
-            viewport?.addEventListener('resize', handler);
-            viewport?.addEventListener('scroll', handler);
-            this.activityModalViewportListeners = { viewport, handler };
-        }
-
-        this.updateActivityModalViewport();
-    }
-
-    updateActivityModalViewport() {
-        const modal = this.template.querySelector('.activity-modal');
-        if (!modal) {
-            return;
-        }
-
-        // El teclado y el zoom pueden reducir/desplazar la ventana visible sin
-        // cambiar el viewport de layout. No movemos el scroll del calendario.
-        const viewport = window.visualViewport;
-        const height = viewport?.height || window.innerHeight;
-        const width = viewport?.width || window.innerWidth;
-        const top = viewport?.offsetTop || 0;
-        const left = viewport?.offsetLeft || 0;
-        modal.style.setProperty('--agenda-modal-viewport-height', `${height}px`);
-        modal.style.setProperty('--agenda-modal-viewport-width', `${width}px`);
-        modal.style.setProperty('--agenda-modal-center-y', `${top + height / 2}px`);
-        modal.style.setProperty('--agenda-modal-center-x', `${left + width / 2}px`);
-    }
-
-    stopActivityModalViewportTracking() {
-        const listeners = this.activityModalViewportListeners;
-        if (listeners) {
-            window.removeEventListener('resize', listeners.handler);
-            listeners.viewport?.removeEventListener('resize', listeners.handler);
-            listeners.viewport?.removeEventListener('scroll', listeners.handler);
-            this.activityModalViewportListeners = undefined;
-        }
-    }
-
     closeActivityModal() {
-        this.stopActivityModalViewportTracking();
         this.disposeNotesSpeechRecognition();
 
         this.isActivityModalOpen = false;
@@ -1768,9 +1670,6 @@ isDictatingTarget(target) {
         }
 
         this.activityForm = updatedForm;
-        if (fieldName === 'activity' && ['Vacaciones', 'Día no laborable'].includes(fieldValue)) {
-            this.selectActivityTarget('other');
-        }
     }
 
     async handleSaveActivity(event) {
@@ -1797,11 +1696,11 @@ isDictatingTarget(target) {
             ''
         );
 
-        const state = this.isProspectTarget ? this.activityForm.state : String(
+        const state = String(
             submittedForm.get('state') || ''
         );
 
-        const city = this.isProspectTarget ? this.activityForm.city : String(
+        const city = String(
             submittedForm.get('city') || ''
         ).trim();
 
@@ -1900,14 +1799,11 @@ isDictatingTarget(target) {
         const exceptionJustification =
             this.buildExceptionJustification();
 
-        if (this.isProspectTarget && !this.validateProspectLocation()) return;
-
         this.isSavingActivity = true;
 
         try {
             await createAgendaActivity({
                 title,
-                isOtherActivity: this.isOtherTarget,
                 activityType: activity,
                 date: startDate,
                 state,
@@ -2277,14 +2173,6 @@ isDictatingTarget(target) {
         return this.activityTargetType === 'prospect';
     }
 
-    get isOtherTarget() {
-        return this.activityTargetType === 'other';
-    }
-
-    get showActivityLocation() {
-        return !this.isOtherTarget;
-    }
-
     // =========================================================
     // INICIO: INTERFAZ OPCIONAL DE LLAMADA EN SUSTITUCIÓN
     // Se oculta cambiando enableCallReplacementInterface a false.
@@ -2453,12 +2341,6 @@ isDictatingTarget(target) {
             : 'activity-target-button';
     }
 
-    get otherTargetButtonClass() {
-        return this.isOtherTarget
-            ? 'activity-target-button is-active'
-            : 'activity-target-button';
-    }
-
     get showClientResults() {
         return this.isClientDropdownOpen && normalizeAgendaSearchText(this.clientSearch).length >= 2;
     }
@@ -2531,7 +2413,7 @@ isDictatingTarget(target) {
 
     get prospectEmptyMessage() {
         return this.prospectSearchError ||
-            'No se encontraron prospectos asignados ni capturas anteriores.';
+            'No se encontraron prospectos asignados.';
     }
 
     get hasActivityClient() {
@@ -2616,7 +2498,6 @@ isDictatingTarget(target) {
 
     get isActivitySaveDisabled() {
         return (
-            !this.currentUserName ||
             this.isSavingActivity ||
             this.isDictatingNotes ||
             this.isStoppingNotesDictation
@@ -2670,7 +2551,7 @@ isDictatingTarget(target) {
         this.isViewingActivity = true;
         this.activityTargetType = (details.clientId || details.branchId)
             ? 'client'
-            : details.prospect ? 'prospect' : 'other';
+            : 'prospect';
 
         this.activityForm = {
             title: details.activityTitle,
@@ -3154,11 +3035,7 @@ isDictatingTarget(target) {
     }
 
     handleActivityTargetChange(event) {
-        this.selectActivityTarget(event.currentTarget.dataset.type);
-    }
-
-    selectActivityTarget(type) {
-        this.activityTargetType = type;
+        this.activityTargetType = event.currentTarget.dataset.type;
         this.resetClientSelection();
         this.resetBranchSelection();
         this.resetProspectSelection();
@@ -3183,172 +3060,8 @@ isDictatingTarget(target) {
                 callExceptionReason: '',
                 exceptionJustification: ''
             };
-            if (this.isProspectTarget) {
-                this.loadProspectLocations();
-            }
         }
-        if (this.isOtherTarget &&
-            !['Otro', 'Vacaciones', 'Día no laborable'].includes(this.activityForm.activity)) {
-            this.activityForm = { ...this.activityForm, activity: 'Otro' };
-        } else if (!this.isOtherTarget &&
-            ['Vacaciones', 'Día no laborable'].includes(this.activityForm.activity)) {
-            this.activityForm = { ...this.activityForm, activity: '' };
-        }
-        this.resetProspectLocation();
-    }
 
-    get showProspectLocationPicker() {
-        return this.isProspectTarget && !this.isViewingActivity;
-    }
-
-    get activityStateInputId() {
-        return this.showProspectLocationPicker ? 'activity-prospect-state' :
-            this.isLocationReadOnly ? 'activity-state' : 'activity-state-select';
-    }
-
-    get activityCityInputId() {
-        return this.showProspectLocationPicker ? 'activity-prospect-city' : 'activity-city';
-    }
-
-    get prospectCityDisabled() {
-        return !this.activityForm.state || this.isLocationCatalogLoading;
-    }
-
-    get prospectLocationOptions() {
-        const isState = this.openLocationField === 'state';
-        const options = isState ? this.locationCatalog :
-            this.locationCatalog.find(item => item.value === this.activityForm.state)?.cities || [];
-        const search = isState ? this.prospectStateSearch : this.prospectCitySearch;
-        const selected = isState ? this.activityForm.state : this.activityForm.city;
-        const term = search === selected ? '' : normalizeAgendaSearchText(search);
-        return options.filter(item => item.searchText.includes(term)).slice(0, 50)
-            .map((item, index) => ({ ...item,
-                optionClass: index === this.activeLocationIndex
-                    ? 'account-result location-option is-active' : 'account-result location-option',
-                isActive: index === this.activeLocationIndex
-            }));
-    }
-
-    get showProspectStateOptions() { return this.openLocationField === 'state'; }
-    get showProspectCityOptions() { return this.openLocationField === 'city'; }
-    get showNoLocationOptions() { return this.prospectLocationOptions.length === 0; }
-
-    loadProspectLocations() {
-        if (this.locationCatalog.length) return Promise.resolve();
-        if (this.locationCatalogLoadPromise) return this.locationCatalogLoadPromise;
-        this.isLocationCatalogLoading = true;
-        this.locationCatalogError = '';
-        this.locationCatalogLoadPromise = loadAgendaLocationCatalog()
-            .then(catalog => { this.locationCatalog = catalog; })
-            .catch(() => {
-                this.locationCatalogError = 'No se pudo cargar el catálogo de México y EE. UU. Reintenta para seleccionar la ubicación.';
-            })
-            .finally(() => {
-                this.isLocationCatalogLoading = false;
-                this.locationCatalogLoadPromise = undefined;
-            });
-        return this.locationCatalogLoadPromise;
-    }
-
-    resetProspectLocation() {
-        this.prospectStateSearch = '';
-        this.prospectCitySearch = '';
-        this.openLocationField = '';
-        this.activeLocationIndex = -1;
-    }
-
-    handleLocationInput(event) {
-        const field = event.target.dataset.location;
-        const value = event.target.value;
-        if (field === 'state') {
-            this.prospectStateSearch = value;
-            if (value !== this.activityForm.state) {
-                this.activityForm = { ...this.activityForm, state: '', city: '' };
-                this.prospectCitySearch = '';
-            }
-        } else {
-            this.prospectCitySearch = value;
-            if (value !== this.activityForm.city) this.activityForm = { ...this.activityForm, city: '' };
-        }
-        event.target.setCustomValidity('');
-        this.openLocationField = field;
-        this.activeLocationIndex = -1;
-    }
-
-    handleLocationFocus(event) {
-        this.openLocationField = event.target.dataset.location;
-        this.activeLocationIndex = -1;
-    }
-
-    handleLocationClick(event) { event.stopPropagation(); }
-
-    handleLocationBlur(event) {
-        if (event.relatedTarget && event.currentTarget.contains(event.relatedTarget)) return;
-        this.openLocationField = '';
-        this.activeLocationIndex = -1;
-    }
-
-    handleLocationOptionMouseDown(event) { event.preventDefault(); }
-
-    handleLocationSelect(event) {
-        this.selectProspectLocation(this.openLocationField, event.currentTarget.dataset.value);
-    }
-
-    selectProspectLocation(field, value) {
-        const options = field === 'state' ? this.locationCatalog :
-            this.locationCatalog.find(item => item.value === this.activityForm.state)?.cities || [];
-        if (!options.some(item => item.value === value)) return;
-        if (field === 'state') {
-            this.activityForm = { ...this.activityForm, state: value, city: '' };
-            this.prospectStateSearch = value;
-            this.prospectCitySearch = '';
-        } else {
-            this.activityForm = { ...this.activityForm, city: value };
-            this.prospectCitySearch = value;
-        }
-        this.template.querySelector(`[data-location="${field}"]`)?.setCustomValidity('');
-        this.openLocationField = '';
-        this.activeLocationIndex = -1;
-    }
-
-    handleLocationKeyDown(event) {
-        if (event.key === 'Escape') {
-            event.stopPropagation();
-            this.openLocationField = '';
-            this.activeLocationIndex = -1;
-        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-            event.preventDefault();
-            this.openLocationField = event.target.dataset.location;
-            const count = this.prospectLocationOptions.length;
-            const direction = event.key === 'ArrowDown' ? 1 : -1;
-            this.activeLocationIndex = count
-                ? this.activeLocationIndex < 0
-                    ? (direction > 0 ? 0 : count - 1)
-                    : (this.activeLocationIndex + direction + count) % count
-                : -1;
-        } else if (event.key === 'Enter' && this.openLocationField && this.activeLocationIndex >= 0) {
-            event.preventDefault();
-            this.selectProspectLocation(this.openLocationField,
-                this.prospectLocationOptions[this.activeLocationIndex].value);
-        }
-    }
-
-    validateProspectLocation() {
-        const selectedState = this.locationCatalog.find(item => item.value === this.activityForm.state);
-        const validState = selectedState && this.prospectStateSearch === this.activityForm.state;
-        const validCity = validState && this.prospectCitySearch === this.activityForm.city &&
-            selectedState.cities.some(item => item.value === this.activityForm.city);
-        for (const [field, valid] of [['state', validState], ['city', validCity]]) {
-            const control = this.template.querySelector(`[data-location="${field}"]`);
-            control?.setCustomValidity(valid ? '' : 'Selecciona una opción del catálogo.');
-            control?.reportValidity();
-        }
-        if (!validState || !validCity) {
-            this.showToast('Selecciona la ubicación del prospecto',
-                'Elige un estado y una ciudad o municipio del listado.', 'warning');
-            return false;
-        }
-        return true;
     }
 
     clearBranchValue() {
@@ -3499,16 +3212,9 @@ isDictatingTarget(target) {
             }
 
             this.prospectResults = prospects.map(prospect => ({
-                id: prospect.key || prospect.Id,
-                leadId: prospect.leadId || prospect.Id || '',
-                name: prospect.name || prospect.Name,
-                company: prospect.company || prospect.Company || 'Sin compañía',
-                state: prospect.state || '',
-                city: prospect.city || '',
-                isHistorical: prospect.isHistorical === true,
-                subtitle: prospect.isHistorical
-                    ? ['Registrado en Agendas', prospect.city, prospect.state].filter(Boolean).join(' · ')
-                    : `Compañía: ${prospect.company || prospect.Company || 'Sin compañía'}`
+                id: prospect.Id,
+                name: prospect.Name,
+                company: prospect.Company || 'Sin compañía'
             }));
         } catch (error) {
             if (requestId !== this.prospectSearchRequest) {
@@ -3526,7 +3232,7 @@ isDictatingTarget(target) {
         }
     }
 
-    async handleProspectSelect(event) {
+    handleProspectSelect(event) {
         const prospectId = event.currentTarget.dataset.prospectId;
         const prospect = this.prospectResults.find(
             item => item.id === prospectId
@@ -3536,35 +3242,16 @@ isDictatingTarget(target) {
             return;
         }
 
-        this.selectedProspectId = prospect.leadId;
+        this.selectedProspectId = prospect.id;
         this.prospectSearch = prospect.name;
         this.activityForm = {
             ...this.activityForm,
             prospect: prospect.name,
-            prospectId: prospect.leadId,
+            prospectId: prospect.id,
             prospectCompany: prospect.company
         };
 
         this.resetProspectAutocomplete();
-        if (prospect.isHistorical) {
-            const request = this.prospectSearchRequest;
-            // Recuperar la misma ubicación mantiene la correlación de la
-            // bitácora sin convertir la captura manual en un Lead nuevo.
-            await this.loadProspectLocations();
-            if (request !== this.prospectSearchRequest || !this.isProspectTarget ||
-                this.prospectSearch !== prospect.name) return;
-            const state = this.locationCatalog.find(item =>
-                normalizeAgendaSearchText(item.value) === normalizeAgendaSearchText(resolveMexicanState(prospect.state)));
-            const city = state?.cities.find(item =>
-                normalizeAgendaSearchText(item.value) === normalizeAgendaSearchText(prospect.city));
-            this.activityForm = { ...this.activityForm, state: state?.value || '', city: city?.value || '' };
-            this.prospectStateSearch = state?.value || '';
-            this.prospectCitySearch = city?.value || '';
-            this.openLocationField = '';
-            for (const field of ['state', 'city']) {
-                this.template.querySelector(`[data-location="${field}"]`)?.setCustomValidity('');
-            }
-        }
     }
 
     resetProspectAutocomplete() {
@@ -3605,7 +3292,6 @@ isDictatingTarget(target) {
     }
 
     handleDocumentClick() {
-        this.openLocationField = '';
         this.isProspectDropdownOpen = false;
         this.isClientDropdownOpen = false;
         this.isBranchDropdownOpen = false;
@@ -3613,7 +3299,6 @@ isDictatingTarget(target) {
     }
 
     disconnectedCallback() {
-        this.stopActivityModalViewportTracking();
         this.calendarResizeObserver?.disconnect();
         this.calendarResizeObserver = undefined;
         if (this.calendarResizeFrame != null) {

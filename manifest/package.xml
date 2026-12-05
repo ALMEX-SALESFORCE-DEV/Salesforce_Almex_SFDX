@@ -23,6 +23,10 @@
     <types>
         <members>ALMEX_AgendaDataController</members>
         <members>ALMEX_AgendaDataControllerTest</members>
+        <members>ALMEX_ControlInternoController</members>
+        <members>ALMEX_ControlInternoControllerTest</members>
+        <members>ALMEX_ControlInternoPdfController</members>
+        <members>ALMEX_ControlInternoPdfControllerTest</members>
         <members>ALMEX_FormPricesController</members>
         <members>ALMEX_FormPricesControllerTest</members>
         <members>ALMEX_MapDataController</members>
@@ -82,6 +86,7 @@
         <name>ApexEmailNotifications</name>
     </types>
     <types>
+        <members>ALMEX_ControlInternoPdf</members>
         <members>AnswersHome</members>
         <members>BandwidthExceeded</members>
         <members>ChangePassword</members>
@@ -349,8 +354,10 @@
         <members>standard__Sales</members>
         <members>standard__SalesCloudMobile</members>
         <members>standard__SalesforceCMS</members>
+        <members>standard__ScaleTestApp</members>
         <members>standard__Service</members>
         <members>standard__ServiceConsole</members>
+        <members>standard__Shield</members>
         <name>CustomApplication</name>
     </types>
     <types>
@@ -646,6 +653,7 @@
         <members>Product2.Factor2Breakdown__c</members>
         <members>Product2.Factor_de_conversion__c</members>
         <members>Product2.Factor_de_conversion_kg__c</members>
+        <members>Product2.Familia_de_correo__c</members>
         <members>Product2.Familia_de_maiz__c</members>
         <members>Product2.Medio_de_transporte__c</members>
         <members>Product2.Net_Corn_Fijo__c</members>
@@ -1066,6 +1074,7 @@
         <members>DevopsEnvDeployment</members>
         <members>DevopsEnvDeploymentMbr</members>
         <members>DevopsEnvironment</members>
+        <members>DevopsManifest</members>
         <members>DevopsPipeline</members>
         <members>DevopsPipelineEnvironment</members>
         <members>DevopsPipelineStage</members>
@@ -1098,6 +1107,7 @@
         <members>DuplicateRecordSet</members>
         <members>DynamicDataCapture</members>
         <members>EmailMessage</members>
+        <members>EmailMessageMigration</members>
         <members>EmpUserProvisionProcessErr</members>
         <members>EngagementAttendee</members>
         <members>EngagementInteraction</members>
@@ -1172,6 +1182,7 @@
         <members>MfgProgramCpntFrcstFact</members>
         <members>MfgProgramForecastFact</members>
         <members>MfgProgramVariantFrcstFact</members>
+        <members>MigratedEmail</members>
         <members>NetworkMember</members>
         <members>NetworkMemberChunk</members>
         <members>OmniComponentErrorLog</members>
@@ -1309,6 +1320,9 @@
         <members>SourceCodeRepoProvider</members>
         <members>SourceCodeRepository</members>
         <members>SourceCodeRepositoryBranch</members>
+        <members>StagedEmail</members>
+        <members>StagedUnmtchdEmailAddr</members>
+        <members>StagedUnmtchdEmailAddrRela</members>
         <members>StreamActivityAccess</members>
         <members>StreamingChannel</members>
         <members>Sucursal__c</members>
@@ -1395,12 +1409,17 @@
         <name>CustomObjectTranslation</name>
     </types>
     <types>
+        <members>ALMEX_Control_Interno</members>
+        <name>CustomPermission</name>
+    </types>
+    <types>
         <members>ALMEX_CLIENTES</members>
         <members>ESW_ChatWebALMEX_1750830639468</members>
         <name>CustomSite</name>
     </types>
     <types>
         <members>ALMEX_Agendas</members>
+        <members>ALMEX_Control_Interno</members>
         <members>ALMEX_FormPrices</members>
         <members>Actividad_de_Agenda__c</members>
         <members>Documento__c</members>
@@ -2197,6 +2216,7 @@
         <members>agendaUtils</members>
         <members>agendas</members>
         <members>almex_FormProductPrices</members>
+        <members>controlInterno</members>
         <members>cotizadorAceites</members>
         <members>cotizadorImportados</members>
         <members>cotizadorManufacturados</members>
@@ -2312,6 +2332,7 @@
         <members>Event.MyTeamsUpcomingEvents</members>
         <members>Event.MyUpcomingEvents</members>
         <members>Event.TodaysAgenda</members>
+        <members>ExpressionSet.All_DiscoveryProcedures</members>
         <members>ExpressionSet.All_ExpressionSets</members>
         <members>ExpressionSet.All_ITServiceManagement</members>
         <members>ExpressionSet.All_PricingCalculationSchemas</members>
@@ -2572,6 +2593,7 @@
         <name>PathAssistant</name>
     </types>
     <types>
+        <members>ALMEX_Control_Interno</members>
         <members>Actualizar_Propietarios</members>
         <members>Colaboraci_n</members>
         <members>Contactos_de_facturacion</members>
@@ -2904,7 +2926,9 @@
         <members>CalidadRequerimientosespeciales/</members>
         <members>CalidadRequerimientosespeciales/Requerimientos_especiales_nFm</members>
         <members>Capacitacin_RyT_2026/</members>
+        <members>Capacitacin_RyT_2026/Lineas_de_pedido_Performance_listas_0DL</members>
         <members>Contratos/</members>
+        <members>Contratos/Lineas_de_pedidos_sin_lista_de_precios_97Q</members>
         <members>Contratos/Pedidos_con_lista_de_precios_estandar_ga2</members>
         <members>Contratos/Pedidos_rbu</members>
         <members>Contratos/Reporte_de_pedidos_urC</members>
@@ -3305,6 +3329,7 @@
         <members>IndustriesInsurance</members>
         <members>IndustriesManufacturing</members>
         <members>IndustriesMfgSampleManagement</members>
+        <members>IndustriesPricing</members>
         <members>IndustriesUnifiedInventory</members>
         <members>InsuranceBrokerage</members>
         <members>InterestTagging</members>
@@ -3457,6 +3482,7 @@
         <members>CostBook</members>
         <members>DevopsActivityLog</members>
         <members>DevopsEnvironment</members>
+        <members>DevopsManifest</members>
         <members>DevopsPipeline</members>
         <members>DevopsPipelineStageTrigger</members>
         <members>DevopsProject</members>
