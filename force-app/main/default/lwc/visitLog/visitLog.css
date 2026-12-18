@@ -5,57 +5,61 @@
 
 .visit-log-panel {
     min-height: 680px;
-    padding: 28px 24px 34px;
+    padding: 0 0 34px;
     color: #181818;
     background: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
 }
 
-.visit-log-header,
-.visit-log-content {
-    max-width: 1640px;
-    margin-right: auto;
-    margin-left: auto;
-}
-
 .visit-log-header {
+    box-sizing: border-box;
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 14px;
+    min-height: 80px;
+    padding: 16px 24px;
+    border-bottom: 1px solid #e5e7eb;
+    font-family: "Segoe UI", Arial, sans-serif;
 }
 
 .visit-log-header-icon {
-    width: 58px;
-    height: 58px;
-    flex: 0 0 58px;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
     display: flex;
     align-items: center;
     justify-content: center;
     background: linear-gradient(145deg, #173d88, #285cc4);
-    border-radius: 12px;
-    box-shadow: 0 5px 12px rgba(24, 61, 136, 0.28);
+    border-radius: 13px;
 }
 
-.visit-log-header-icon lightning-icon {
-    --slds-c-icon-color-foreground: #ffffff;
-    --slds-c-icon-color-foreground-default: #ffffff;
+.visit-log-header-copy {
+    min-width: 0;
 }
 
 .visit-log-header-copy h2 {
-    margin: 0;
+    margin: 0 0 4px;
     color: #111827;
-    font-size: 22px;
-    font-weight: 750;
-    line-height: 1.25;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -.5px;
+    line-height: 1.35;
 }
 
 .visit-log-header-copy p {
-    margin: 5px 0 0;
+    margin: 0;
     color: #596273;
-    font-size: 14px;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+@media (max-width: 800px) {
+    .visit-log-header-copy h2 { font-size: 18px; }
 }
 
 .visit-log-content {
-    margin-top: 18px;
+    width: calc(100% - 48px);
+    max-width: 1640px;
+    margin: 18px auto 0;
 }
 
 .visit-log-kpis {
@@ -676,23 +680,9 @@ c-visit-log-datatable {
 }
 
 @media (max-width: 680px) {
-    .visit-log-panel {
-        padding: 20px 12px 26px;
-    }
-
-    .visit-log-header {
-        align-items: flex-start;
-    }
-
-    .visit-log-header-icon {
-        width: 50px;
-        height: 50px;
-        flex-basis: 50px;
-    }
-
-    .visit-log-header-copy h2 {
-        font-size: 19px;
-    }
+    .visit-log-panel { padding-bottom: 26px; }
+    .visit-log-header { padding: 12px; }
+    .visit-log-content { width: calc(100% - 24px); }
 
     .visit-log-kpis {
         grid-template-columns: 1fr;

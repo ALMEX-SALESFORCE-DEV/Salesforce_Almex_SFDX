@@ -13,8 +13,8 @@
                     </div>
 
                     <div>
-                        <h1>Calendario de Visitas y Actividades</h1>
-                        <p>Visualiza y administra las actividades comerciales.</p>
+                        <h1>Agenda comercial</h1>
+                        <p>Calendario de visitas y actividades</p>
                     </div>
                 </div>
 
@@ -31,83 +31,80 @@
                 </div>
             </div>
 
-            <template lwc:if={isCalendarSectionSelected}>
-                <div class="calendar-navigation">
-                    <div class="navigation-group">
-                        <button type="button" class="navigation-button" title="Mes anterior" onclick={handlePrevious}>
-                            <lightning-icon icon-name="utility:chevronleft" size="x-small" alternative-text="Anterior">
-                            </lightning-icon>
-                        </button>
-
-                        <button type="button" class="navigation-button" title="Mes siguiente" onclick={handleNext}>
-                            <lightning-icon icon-name="utility:chevronright" size="x-small" alternative-text="Siguiente">
-                            </lightning-icon>
-                        </button>
-                    </div>
-
-                    <div class="calendar-title">{calendarTitle}</div>
-                </div>
-            </template>
-
-            <template lwc:else>
-                <div class="my-activities-toolbar-action">
-                    <button type="button" class="new-activity-button" onclick={handleNewActivityFromList}>
-                        <lightning-icon icon-name="utility:add" size="x-small" variant="inverse"
-                            alternative-text=""></lightning-icon>
-                        Nueva actividad
+            <template lwc:if={hasOverdueActivities}>
+                <div class="overdue-anchor" onkeydown={handleOverdueKeydown}>
+                    <button type="button" class="overdue-notice" onclick={toggleOverdueList}
+                        aria-expanded={isOverdueListOpen} aria-controls="overdue-list">
+                        {overdueNoticeLabel}
                     </button>
+                    <template lwc:if={isOverdueListOpen}>
+                        <section id="overdue-list" class="overdue-popover" aria-label="Mis actividades vencidas" onclick={handleOverduePanelClick}>
+                            <div class="overdue-popover-header">
+                                <strong>Mis actividades vencidas</strong>
+                                <button type="button" onclick={closeOverdueList} aria-label="Cerrar listado">×</button>
+                            </div>
+                            <div class="overdue-items">
+                                <template for:each={overdueRows} for:item="item">
+                                    <button key={item.id} type="button" class="overdue-item" data-id={item.id} onclick={handleOverdueClick}>
+                                        <strong>{item.title}</strong><span>{item.description}</span>
+                                    </button>
+                                </template>
+                                <template lwc:if={hasMoreOverdueActivities}>
+                                    <button type="button" class="overdue-more" onclick={handleMoreOverdue} disabled={isLoadingOverdue}>Mostrar más</button>
+                                </template>
+                            </div>
+                        </section>
+                    </template>
                 </div>
             </template>
-        </header>
 
-        <template lwc:if={isCalendarSectionSelected}>
-            <div class="mobile-add-action">
-                <button type="button" class="mobile-add-button" onclick={handleMobileAddActivity}>
-                    <lightning-icon icon-name="utility:add" size="x-small" variant="inverse" alternative-text="">
-                    </lightning-icon>
-                    Agregar nueva actividad
+            <div class="my-activities-toolbar-action">
+                <button type="button" class="new-activity-button" onclick={handleNewActivityFromList}>
+                    <lightning-icon icon-name="utility:add" size="x-small" variant="inverse" alternative-text=""></lightning-icon>
+                    Nueva actividad
                 </button>
             </div>
-        </template>
+        </header>
 
         <!-- VISTA CALENDARIO -->
         <div class="calendar-content" hidden={isCalendarSectionHidden}>
             <aside class="filter-panel">
+                <div class="mini-month">
+                    <div class="mini-heading">
+                        <strong>{miniTitle}</strong>
+                        <button type="button" data-step="-1" onclick={browseMini} aria-label="Mes anterior del minicalendario">‹</button>
+                        <button type="button" data-step="1" onclick={browseMini} aria-label="Mes siguiente del minicalendario">›</button>
+                    </div>
+                    <div class="mini-grid">
+                        <template for:each={miniLabels} for:item="label"><span key={label}>{label}</span></template>
+                        <template for:each={miniDays} for:item="day">
+                            <button key={day.date} type="button" class={day.style} data-date={day.date}
+                                aria-label={day.date} aria-pressed={day.selected} onclick={selectMiniDay}>{day.number}</button>
+                        </template>
+                    </div>
+                </div>
                 <h2 class="filter-title">Filtros</h2>
 
                 <div class="calendar-filter-controls">
-                    <div class="calendar-filter-field">
-                        <label for="calendar-filter-executive">Ejecutivo</label>
-                        <select id="calendar-filter-executive" name="executive" value={calendarFilters.executive}
-                            onchange={handleCalendarFilterChange}>
-                            <option value="">Todos</option>
-                            <template for:each={executiveFilterOptions} for:item="option">
-                                <option key={option.value} value={option.value}>{option.label}</option>
-                            </template>
-                        </select>
-                    </div>
-
-                    <div class="calendar-filter-field">
-                        <label for="calendar-filter-client">Sucursal / Prospecto</label>
-                        <select id="calendar-filter-client" name="client" value={calendarFilters.client}
-                            onchange={handleCalendarFilterChange}>
-                            <option value="">Todos</option>
-                            <template for:each={clientFilterOptions} for:item="option">
-                                <option key={option.value} value={option.value}>{option.label}</option>
-                            </template>
-                        </select>
-                    </div>
-
-                    <div class="calendar-filter-field">
-                        <label for="calendar-filter-state">Estado</label>
-                        <select id="calendar-filter-state" name="state" value={calendarFilters.state}
-                            onchange={handleCalendarFilterChange}>
-                            <option value="">Todos</option>
-                            <template for:each={stateFilterOptions} for:item="option">
-                                <option key={option.value} value={option.value}>{option.label}</option>
-                            </template>
-                        </select>
-                    </div>
+                    <template for:each={multiFilters} for:item="filter">
+                        <div class="calendar-filter-field" key={filter.name}>
+                            <label for={filter.id}>{filter.label}</label>
+                            <select id={filter.id} name={filter.name} onchange={handleCalendarFilterChange}>
+                                <option value="">{filter.placeholder}</option>
+                                <template for:each={filter.options} for:item="option">
+                                    <option key={option.value} value={option.value}>{option.label}</option>
+                                </template>
+                            </select>
+                            <div class="filter-tags">
+                                <template for:each={filter.tags} for:item="tag">
+                                    <button key={tag.value} type="button" class="filter-tag" title={tag.remove}
+                                        aria-label={tag.remove} data-name={filter.name} data-value={tag.value} onclick={removeCalendarTag}>
+                                        <span>{tag.value}</span><span aria-hidden="true">×</span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
 
                     <div class="calendar-filter-field">
                         <label for="calendar-filter-follow-up">Seguimiento</label>
@@ -119,9 +116,6 @@
                         </select>
                     </div>
 
-                    <button type="button" class="clear-calendar-filters" onclick={handleClearCalendarFilters}>
-                        Limpiar filtros
-                    </button>
                 </div>
 
                 <div class="filter-group">
@@ -129,8 +123,10 @@
                     <ul class="executive-list">
                         <template for:each={calendarExecutives} for:item="executive">
                             <li class="executive-item" key={executive.id}>
-                                <span class="executive-dot" style={executive.dotStyle}></span>
-                                <span class="executive-name">{executive.name}</span>
+                                <div class="person-option" style={executive.dotStyle}>
+                                    <span class="person-initials" aria-hidden="true">{executive.initials}</span>
+                                    <span class="executive-name">{executive.name}</span>
+                                </div>
                             </li>
                         </template>
                     </ul>
@@ -143,8 +139,47 @@
             </aside>
 
             <main class="calendar-main">
+                <div class="calendar-navigation">
+                    <button type="button" class="go-today" onclick={handleToday}>Hoy</button>
+                    <div class="navigation-group">
+                        <button type="button" class="navigation-button" title="Periodo anterior" onclick={handlePrevious}>
+                            <lightning-icon icon-name="utility:chevronleft" size="x-small" alternative-text="Anterior">
+                            </lightning-icon>
+                        </button>
+
+                        <button type="button" class="navigation-button" title="Periodo siguiente" onclick={handleNext}>
+                            <lightning-icon icon-name="utility:chevronright" size="x-small" alternative-text="Siguiente">
+                            </lightning-icon>
+                        </button>
+                    </div>
+
+                    <div class="calendar-view-selector" role="group" aria-label="Presentación del calendario">
+                        <button type="button" class={monthViewClass} data-view="dayGridMonth"
+                            aria-pressed={isMonthView} onclick={handleCalendarViewChange}>Mes</button>
+                        <button type="button" class={weekViewClass} data-view="timeGridWeek"
+                            aria-pressed={isWeekView} onclick={handleCalendarViewChange}>Semana</button>
+                    </div>
+                    <div class="calendar-title" title={calendarTitle}>{calendarTitle}</div>
+                    <template lwc:if={isWeekView}>
+                        <div class="week-presentation-control">
+                            <span>Vista conjunta</span>
+                            <button type="button" role="switch" class={weekSwitchClass}
+                                aria-checked={isSplitWeekSelected} aria-label="Calendarios separados por ejecutivo"
+                                title="Alternar entre vista conjunta y calendarios por ejecutivo" onclick={handleWeekPresentationToggle}>
+                                <span class="week-switch-thumb"></span>
+                            </button>
+                            <span>Por ejecutivo</span>
+                            <small class="calendar-zone">{activityScheduleZone}</small>
+                        </div>
+                    </template>
+                </div>
                 <div class="calendar-body">
-                    <div class="agenda-fullcalendar" lwc:dom="manual"></div>
+                    <div class="agenda-fullcalendar" lwc:dom="manual" hidden={showSplitWeek}></div>
+                    <template lwc:if={showSplitWeek}>
+                        <c-agenda-split-week events={calendarDisplayEvents} start-date={splitWeekStart}
+                            selected-date={miniFocus} fallback-name={splitWeekFallbackName}
+                            onactivityselect={handleSplitActivitySelect} ondatepick={handleSplitDatePick}></c-agenda-split-week>
+                    </template>
                 </div>
             </main>
         </div>
@@ -229,7 +264,9 @@
                                             <td>{activity.dateLabel}</td>
                                             <td>{activity.location}</td>
                                             <td>
-                                                <span class={activity.followUpClass}>{activity.followUpLabel}</span>
+                                                <template lwc:if={activity.showFollowUp}>
+                                                    <span class={activity.followUpClass}>{activity.followUpLabel}</span>
+                                                </template>
                                             </td>
                                             <td>
                                                 <span class={activity.statusClass}>{activity.status}</span>
@@ -278,13 +315,14 @@
             <header class="activity-modal-header">
 
                 <div class="activity-modal-heading">
+                    <div class="calendar-icon"><lightning-icon icon-name="utility:event" variant="inverse" size="small" alternative-text=""></lightning-icon></div>
                     <h2 id="activity-modal-title">
                         {activityModalTitle}
                     </h2>
 
                     <template lwc:if={isViewingActivity}>
-                        <span class="activity-status-badge">
-                            {activityForm.status}
+                        <span class={activityStatusBadgeClass}>
+                            {activityDisplayStatus}
                         </span>
                     </template>
                 </div>
@@ -293,14 +331,17 @@
 
                     <template lwc:if={showActivityHeaderActions}>
 
+                        <span class="activity-complete-control" title={activityCompletionTooltip}
+                            tabindex={activityCompletionTooltipTabIndex} aria-label={activityCompletionTooltip}>
                         <button type="button" class="activity-header-button activity-complete-button"
-                            onclick={handleCompleteActivity} disabled={isActivityHeaderActionDisabled}>
+                            onclick={handleCompleteActivity} disabled={isCompleteActivityDisabled}>
 
                             <lightning-icon icon-name="utility:check" size="xx-small" alternative-text="">
                             </lightning-icon>
 
                             Completar
                         </button>
+                        </span>
 
                         <button type="button" class="activity-header-button reagendar-button activity-reschedule-button"
                             onclick={openRescheduleActivity} disabled={isActivityHeaderActionDisabled}>
@@ -386,12 +427,13 @@
 </div>
                             </div>
 
-                            <textarea id="follow-up-completion-summary"
+                            <c-agenda-text-editor id="follow-up-completion-summary" label="Resumen de resolución"
                                 data-element="follow-up-resolution"
+                                value={followUpCompletionSummary}
                                 placeholder="Describe acuerdos, entregables y puntos concluidos..."
-                                oninput={handleFollowUpCompletionInput} maxlength="1000"
-                                readonly={isFollowUpResolutionInputReadOnly} required>
-                            </textarea>
+                                oninput={handleFollowUpCompletionInput} max-length="32768"
+                                read-only={isFollowUpResolutionInputReadOnly} required>
+                            </c-agenda-text-editor>
 
                             <template lwc:if={showFollowUpResolutionDictationStatus}>
                                 <p class={notesDictationStatusClass} role="status" aria-live="polite">
@@ -421,7 +463,7 @@
                                 Volver
                             </button>
 
-                            <button type="submit" class="activity-save-button" disabled={isActivityActionButtonDisabled}>
+                            <button type="submit" class="activity-save-button" disabled={isCompleteActivityDisabled}>
                                 Completar actividad
                             </button>
                         </footer>
@@ -514,14 +556,14 @@
                                 </template>
                             </div>
 
-                            <textarea id="activity-justification" data-element="activity-action-justification"
+                            <c-agenda-text-editor id="activity-justification" label="Justificación" data-element="activity-action-justification"
                                 name="justification"
                                 value={activityActionForm.justification}
                                 placeholder="Explica por qué se cancela o reagenda la actividad..."
                                 oninput={handleActivityActionInputChange}
-                                readonly={isActivityActionJustificationInputReadOnly}
-                                maxlength="1000" required>
-                            </textarea>
+                                read-only={isActivityActionJustificationInputReadOnly}
+                                max-length="32768" required>
+                            </c-agenda-text-editor>
 
                             <template lwc:if={showActivityActionJustificationDictationStatus}>
                                 <p class={notesDictationStatusClass} role="status" aria-live="polite">
@@ -578,7 +620,7 @@
                         </label>
 
                         <input id="activity-title" name="title" type="text" value={activityForm.title}
-                            placeholder="Ejemplo: Visita a Lala" onchange={handleActivityInputChange}
+                            placeholder="Añade un título" onchange={handleActivityInputChange}
                             readonly={isViewingActivity} required>
                     </div>
 
@@ -628,16 +670,50 @@
                         </select>
                     </div>
 
-                    <!-- FECHA -->
-                    <div class="activity-field">
-                        <label for="activity-date">
-                            Fecha
-                        </label>
-
-                        <input id="activity-date" name="startDate" type="date" value={activityForm.startDate}
-                            min={minimumActivityDate} onchange={handleActivityInputChange} readonly={isViewingActivity}
-                            required>
-                    </div>
+                    <section class="activity-schedule activity-field-full" aria-label="Fechas y horario de la actividad">
+                        <strong class="schedule-heading">Fecha y hora</strong>
+                        <div class="activity-schedule-row">
+                            <div class="activity-field schedule-date-field">
+                                <label for="activity-date">Fecha de inicio</label>
+                                <input id="activity-date" name="startDate" type="date" value={activityForm.startDate}
+                                    min={minimumActivityDate} onchange={handleActivityInputChange}
+                                    readonly={isViewingActivity} required>
+                            </div>
+                            <template lwc:if={showTimedActivityFields}>
+                                <div class="activity-field schedule-time-field">
+                                    <span class="schedule-field-label" aria-hidden="true">Hora de inicio</span>
+                                    <lightning-input class="activity-time-input" name="startTime" type="time"
+                                        label="Hora de inicio" variant="label-hidden" time-style="short" value={activityForm.startTime}
+                                        onchange={handleActivityInputChange} read-only={isViewingActivity}
+                                        message-when-value-missing="Indica la hora de inicio." required></lightning-input>
+                                </div>
+                            </template>
+                        </div>
+                        <template lwc:if={showActivityScheduleFields}>
+                            <div class="activity-schedule-row">
+                                <div class="activity-field schedule-date-field">
+                                    <label for="activity-end-date">Fecha de finalización</label>
+                                    <input id="activity-end-date" name="endDate" type="date" value={activityForm.endDate}
+                                        min={activityForm.startDate} onchange={handleActivityInputChange}
+                                        readonly={isViewingActivity} required>
+                                </div>
+                                <template lwc:if={showTimedActivityFields}>
+                                    <div class="activity-field schedule-time-field">
+                                        <span class="schedule-field-label" aria-hidden="true">Hora de finalización</span>
+                                        <lightning-input class="activity-time-input" name="endTime" type="time"
+                                            label="Hora de finalización" variant="label-hidden" time-style="short" value={activityForm.endTime}
+                                            onchange={handleActivityInputChange} read-only={isViewingActivity}
+                                            message-when-value-missing="Indica la hora de fin." required></lightning-input>
+                                    </div>
+                                </template>
+                            </div>
+                            <div class="activity-schedule-options">
+                                <label><input name="allDay" type="checkbox" checked={activityForm.allDay}
+                                    onchange={handleActivityInputChange} disabled={isViewingActivity}> Todo el día</label>
+                            </div>
+                        </template>
+                        <template lwc:else><span class="schedule-legacy-note">Sin horario registrado</span></template>
+                    </section>
 
                     <!-- =====================================================
                          INICIO: LLAMADA EN SUSTITUCIÓN DE VISITA
@@ -1140,10 +1216,10 @@
                                 Justificación
                             </label>
 
-                            <textarea id="call-justification-preview"
+                            <c-agenda-text-editor id="call-justification-preview" label="Justificación de excepción"
                                 data-element="exception-justification-preview"
-                                value={activityForm.exceptionJustification} readonly>
-                            </textarea>
+                                value={activityForm.exceptionJustification} read-only>
+                            </c-agenda-text-editor>
 
                             <small>
                                 Información registrada para documentar la excepción de esta actividad.
@@ -1183,13 +1259,13 @@
                                 </template>
                             </div>
 
-                            <textarea id="activity-exception-justification"
+                            <c-agenda-text-editor id="activity-exception-justification" label="Justificación de excepción"
                                 data-element="activity-exception-justification" name="exceptionJustification"
                                 value={activityForm.exceptionJustification}
                                 placeholder="Explica por qué esta actividad debe tratarse como una excepción..."
                                 oninput={handleActivityInputChange}
-                                readonly={isExceptionJustificationInputReadOnly} maxlength="160" required>
-                            </textarea>
+                                read-only={isExceptionJustificationInputReadOnly} max-length="32768" required>
+                            </c-agenda-text-editor>
 
                             <template lwc:if={showExceptionJustificationDictationStatus}>
                                 <p class={notesDictationStatusClass} role="status" aria-live="polite">
@@ -1227,11 +1303,12 @@
                                 </template>
                             </div>
 
-                            <textarea id="activity-notes" data-element="activity-notes" name="notes"
+                            <c-agenda-text-editor id="activity-notes" label="Notas" data-element="activity-notes" name="notes"
+                                value={activityForm.notes}
                                 placeholder="Agrega información importante de la actividad..."
-                                oninput={handleActivityInputChange} readonly={isNotesInputReadOnly}
-                                maxlength="32768">
-                            </textarea>
+                                oninput={handleActivityInputChange} read-only={isNotesInputReadOnly}
+                                max-length="32768">
+                            </c-agenda-text-editor>
 
                             <template lwc:if={showNotesDictationStatus}>
                                 <p class={notesDictationStatusClass} role="status" aria-live="polite">
@@ -1253,7 +1330,7 @@
 
                             <div class="activity-audit-item">
                                 <span>Estatus</span>
-                                <strong>{activityForm.status}</strong>
+                                <strong>{activityDisplayStatus}</strong>
                             </div>
 
                             <template lwc:if={showActivityFrequencyIndicator}>
@@ -1278,7 +1355,7 @@
 
                                 <div class="activity-audit-item activity-audit-item-full">
                                     <span>Justificación</span>
-                                    <p>{activityForm.justification}</p>
+                                    <c-agenda-text-editor value={activityForm.justification} label="Justificación" read-only></c-agenda-text-editor>
                                 </div>
 
                             </template>

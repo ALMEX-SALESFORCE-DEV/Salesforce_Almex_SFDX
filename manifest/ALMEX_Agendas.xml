@@ -8,10 +8,12 @@
     <types>
         <members>agendas</members>
         <members>agendaCalendar</members>
+        <members>agendaSplitWeek</members>
         <members>agendaActivityBreakdown</members>
         <members>activityBreakdownDatatable</members>
         <members>agendaServices</members>
         <members>agendaUtils</members>
+        <members>agendaTextEditor</members>
         <members>visitLog</members>
         <members>visitLogActivityModal</members>
         <members>visitLogDatatable</members>
@@ -25,6 +27,19 @@
         <members>ALMEX_MexicoLocations</members>
         <members>ALMEX_USLocations</members>
         <name>StaticResource</name>
+    </types>
+    <types>
+        <members>Actividad_de_Agenda__c.Inicio__c</members>
+        <members>Actividad_de_Agenda__c.Fin__c</members>
+        <members>Actividad_de_Agenda__c.Todo_el_dia__c</members>
+        <members>Actividad_de_Agenda__c.Clave_Outlook__c</members>
+        <members>Actividad_de_Agenda__c.Justificacion_de_excepcion__c</members>
+        <name>CustomField</name>
+    </types>
+    <types>
+        <members>Gerencia y Dirección Comercial</members>
+        <members>Supervisor y Ejecutivo Comercial</members>
+        <name>Profile</name>
     </types>
     <version>67.0</version>
 </Package>

@@ -1,6 +1,8 @@
 import { LightningElement } from 'lwc';
 import getCurrentUser from '@salesforce/apex/ALMEX_AgendaDataController.getCurrentUser';
+import getOverdueActivities from '@salesforce/apex/ALMEX_AgendaDataController.getOverdueActivities';
 import sessionUserId from '@salesforce/user/Id';
+import userTimeZone from '@salesforce/i18n/timeZone';
 import { loadScript, loadStyle } from 'lightning/platformResourceLoader';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import {
@@ -19,16 +21,180 @@ import {
     normalizeAgendaSearchText,
     resolveMexicanState
 } from 'c/agendaUtils';
+import { appendAgendaDictation, hasAgendaText } from 'c/agendaUtils';
 import agendaCalendarStyles from '@salesforce/resourceUrl/agendaCalendarStyles';
 import fullCalendarResource from '@salesforce/resourceUrl/fullCalendar';
 import { loadAgendaLocationCatalog } from './agendaLocations';
+import { calendarWallTime, projectCalendarEvents, weekScrollMinute } from './agendaCalendarViews';
 
 const NOTES_MAX_LENGTH = 32768;
-const ACTION_JUSTIFICATION_MAX_LENGTH = 1000;
-const EXCEPTION_JUSTIFICATION_MAX_LENGTH = 160;
+const ACTION_JUSTIFICATION_MAX_LENGTH = 32768;
+const EXCEPTION_JUSTIFICATION_MAX_LENGTH = 32768;
 const NOTES_SPEECH_LANGUAGE = 'es-MX';
 
 export default class AgendaCalendar extends LightningElement {
+    calendarView = 'dayGridMonth';
+    weekPresentation = 'combined';
+    calendarNeedsSizeUpdate = false;
+    get isSplitWeekSelected() { return this.weekPresentation === 'split'; }
+    get showSplitWeek() { return this.isWeekView && this.isSplitWeekSelected; }
+    get weekSwitchClass() { return `week-presentation-switch${this.isSplitWeekSelected ? ' is-on' : ''}`; }
+    handleWeekPresentationToggle() {
+        this.weekPresentation = this.isSplitWeekSelected ? 'combined' : 'split';
+        this.calendarNeedsSizeUpdate = true;
+        this.focusWeek(this.calendarDisplayEvents);
+    }
+    calendarRange;
+    miniFocus = calendarWallTime(new Date(), userTimeZone).slice(0, 10);
+    miniPage = this.miniFocus;
+
+    get miniFirstDay() {
+        return this.isWeekView && this.calendarRange?.start
+            ? new Date(this.calendarRange.start).getUTCDay() : 0;
+    }
+    get miniLabels() {
+        const labels = ['Do', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá'];
+        return labels.slice(this.miniFirstDay).concat(labels.slice(0, this.miniFirstDay));
+    }
+    get miniTitle() {
+        return new Date(this.miniPage).toLocaleDateString('es-MX', {
+            month: 'long', year: 'numeric', timeZone: 'UTC'
+        });
+    }
+    get miniDays() {
+        const start = new Date(this.miniPage.slice(0, 7) + '-01T00:00:00Z');
+        const offset = (start.getUTCDay() + 7 - this.miniFirstDay) % 7;
+        const today = calendarWallTime(new Date(), userTimeZone).slice(0, 10);
+        return Array.from({ length: 42 }, (_, i) => {
+            const day = new Date(start);
+            day.setUTCDate(1 + i - offset);
+            const date = day.toISOString().slice(0, 10);
+            const selected = date === this.miniFocus;
+            const style = selected ? 'selected' : date === today ? 'today' :
+                day.getUTCMonth() !== start.getUTCMonth() ? 'outside' : '';
+            return { date, selected, style, number: day.getUTCDate() };
+        });
+    }
+    browseMini(event) {
+        const page = new Date(this.miniPage);
+        page.setUTCMonth(page.getUTCMonth() + Number(event.currentTarget.dataset.step), 1);
+        this.miniPage = page.toISOString().slice(0, 10);
+    }
+    selectMiniDay(event) {
+        const date = event.currentTarget.dataset.date;
+        if (!this.calendar) return;
+        if (this.isWeekView) {
+            this.goToCalendarDay(date);
+        } else {
+            this.miniFocus = date;
+            this.miniPage = date;
+            this.calendarView = 'timeGridWeek';
+            this.calendar.changeView(this.calendarView, date);
+            this.applyCalendarFilters();
+        }
+        this.calendarNeedsSizeUpdate = true;
+    }
+    handleToday() {
+        this.goToCalendarDay(calendarWallTime(new Date(), userTimeZone).slice(0, 10));
+    }
+    goToCalendarDay(date) {
+        this.miniPage = date;
+        this.miniFocus = date;
+        this.calendar?.gotoDate(date);
+    }
+    highlightWeekDay() {
+        if (!this.isWeekView || this.showSplitWeek) return;
+        this.template.querySelectorAll('.agenda-fullcalendar .fc-col-header-cell[data-date]').forEach(cell => {
+            cell.classList.toggle('agenda-selected-date', cell.dataset.date === this.miniFocus);
+        });
+    }
+    calendarRequest = 0;
+    get isMonthView() { return this.calendarView === 'dayGridMonth'; }
+    get isWeekView() { return this.calendarView === 'timeGridWeek'; }
+    get monthViewClass() { return `calendar-view-button${this.isMonthView ? ' is-active' : ''}`; }
+    get weekViewClass() { return `calendar-view-button${this.isWeekView ? ' is-active' : ''}`; }
+    get splitWeekStart() { return this.calendarRange?.start; }
+    get splitWeekFallbackName() {
+        return this.calendarFilters.executive.length ? this.calendarFilters.executive.join(', ') : this.currentUserName;
+    }
+    handleSplitActivitySelect(event) { this.openLoadedActivityDetail(event.detail.id); }
+    handleSplitDatePick(event) { this.openActivityModal(event.detail.date); }
+    get calendarDisplayEvents() {
+        return projectCalendarEvents(this.calendarEvents, this.calendarView, userTimeZone, this.calendarRange);
+    }
+    handleCalendarViewChange(event) {
+        const view = event.currentTarget.dataset.view;
+        if (!['dayGridMonth', 'timeGridWeek'].includes(view) || view === this.calendarView) return;
+        this.calendarView = view;
+        this.calendar?.changeView(view);
+        this.applyCalendarFilters();
+    }
+    overdueEvents = [];
+    overdueTotal = 0;
+    isOverdueListOpen = false;
+    isLoadingOverdue = false;
+
+    get hasOverdueActivities() { return this.overdueTotal > 0; }
+    get overdueNoticeLabel() {
+        return `Tienes ${this.overdueTotal} ${this.overdueTotal === 1 ? 'actividad sin completar' : 'actividades sin completar'}`;
+    }
+    get hasMoreOverdueActivities() { return this.overdueEvents.length < this.overdueTotal; }
+    get overdueRows() {
+        return this.overdueEvents.map(event => ({
+            id: event.id, title: event.extendedProps.activityTitle,
+            description: `${this.formatActivityDate(event.start)} · ${event.extendedProps.activity}`
+        }));
+    }
+    toggleOverdueList(event) {
+        event.stopPropagation();
+        this.isOverdueListOpen = !this.isOverdueListOpen;
+    }
+    closeOverdueList() { this.isOverdueListOpen = false; }
+    handleOverduePanelClick(event) { event.stopPropagation(); }
+    handleOverdueKeydown(event) {
+        if (event.key === 'Escape') {
+            this.closeOverdueList();
+            this.template.querySelector('.overdue-notice')?.focus();
+        }
+    }
+    handleOverdueClick(event) {
+        const activity = this.overdueEvents.find(item => item.id === event.currentTarget.dataset.id);
+        if (activity) { this.closeOverdueList(); this.populateActivityDetail(activity); }
+    }
+    async loadOverdueActivities(append = false) {
+        if (this.isLoadingOverdue) return;
+        this.isLoadingOverdue = true;
+        const last = append ? this.overdueEvents[this.overdueEvents.length - 1] : null;
+        try {
+            const response = await getOverdueActivities({ afterDate: last?.start || null, afterId: last?.id || null });
+            if (!response) return;
+            const events = (response.records || []).map(record => this.mapActivityToEvent(record));
+            this.overdueEvents = append ? [...this.overdueEvents, ...events] : events;
+            this.overdueTotal = response.total || 0;
+            if (!this.overdueTotal) this.closeOverdueList();
+        } catch {
+            this.showToast('Actividades pendientes', 'No fue posible actualizar tus actividades vencidas.', 'error');
+        } finally { this.isLoadingOverdue = false; }
+    }
+    handleMoreOverdue() { this.loadOverdueActivities(true); }
+
+    get showTimedActivityFields() { return !this.activityForm.allDay; }
+    get showActivityScheduleFields() { return !this.isViewingActivity || Boolean(this.activityForm.endDate); }
+    get activityScheduleZone() { return `Zona horaria: ${userTimeZone}`; }
+    schedulePart(value, part, exclusiveEnd = false) {
+        if (!value) return '';
+        const parts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: userTimeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+        }).formatToParts(new Date(value));
+        const get = type => parts.find(item => item.type === type).value;
+        if (part === 'time') return `${get('hour')}:${get('minute')}`;
+        const date = `${get('year')}-${get('month')}-${get('day')}`;
+        if (!exclusiveEnd) return date;
+        const previousDay = new Date(`${date}T12:00:00Z`);
+        previousDay.setUTCDate(previousDay.getUTCDate() - 1);
+        return previousDay.toISOString().slice(0, 10);
+    }
     // =========================================================
     // INTERFACES CONFIGURABLES
     // Cambia cualquiera de estos valores a false para ocultar
@@ -41,6 +207,7 @@ export default class AgendaCalendar extends LightningElement {
     calendar;
     calendarResizeObserver;
     calendarResizeFrame;
+    popoverActivityHandlers = new WeakMap();
     activityModalViewportListeners;
     libraryLoaded = false;
     currentMonthDate = '';
@@ -125,12 +292,7 @@ export default class AgendaCalendar extends LightningElement {
     executivePalettes = {};
     calendarEvents = [];
     allCalendarEvents = [];
-    calendarFilters = {
-        executive: '',
-        client: '',
-        state: '',
-        followUp: ''
-    };
+    calendarFilters = { executive: [], client: [], branch: [], state: [], followUp: '' };
     calendarPalette;
     activityForm = this.getEmptyActivityForm();
 
@@ -161,6 +323,10 @@ export default class AgendaCalendar extends LightningElement {
             activity: '',
             executive: this.currentUserId || '',
             startDate: '',
+            startTime: '',
+            endDate: '',
+            endTime: '',
+            allDay: false,
             state: '',
             city: '',
             client: '',
@@ -291,8 +457,10 @@ export default class AgendaCalendar extends LightningElement {
     }
 
     async loadCurrentMonthActivities(referenceDate = new Date()) {
-        const year = referenceDate.getFullYear();
-        const month = String(referenceDate.getMonth() + 1).padStart(2, '0');
+        const request = ++this.calendarRequest;
+        this.loadOverdueActivities();
+        const year = this.calendarRange ? referenceDate.getUTCFullYear() : referenceDate.getFullYear();
+        const month = String((this.calendarRange ? referenceDate.getUTCMonth() : referenceDate.getMonth()) + 1).padStart(2, '0');
         const monthDate = `${year}-${month}-01`;
 
         this.currentMonthDate = monthDate;
@@ -301,7 +469,8 @@ export default class AgendaCalendar extends LightningElement {
         }));
 
         try {
-            const records = await getAgendaActivities(monthDate);
+            const records = await getAgendaActivities(monthDate, this.calendarRange);
+            if (request !== this.calendarRequest) return;
 
             this.allCalendarEvents = records.map(record =>
                 this.mapActivityToEvent(record)
@@ -311,6 +480,7 @@ export default class AgendaCalendar extends LightningElement {
             this.applyCalendarFilters();
 
         } catch (error) {
+            if (request !== this.calendarRequest) return;
             console.error('Error cargando actividades:', error);
 
             this.showToast(
@@ -413,15 +583,24 @@ export default class AgendaCalendar extends LightningElement {
             : 'calendar-section-button';
     }
 
-    get executiveFilterOptions() {
-        return this.createFilterOptions(
-            [
-                ...this.allCalendarEvents.map(event =>
-                    event.extendedProps.executiveName
-                ),
-                this.calendarFilters.executive
-            ]
-        );
+    get multiFilters() {
+        const available = this.allCalendarEvents
+            .map(event => event.extendedProps)
+            .filter(details => !['Cancelada', 'Reagendada'].includes(details.status));
+        return [
+            ['executive', 'Ejecutivo', item => item.executiveName],
+            ['client', 'Cliente', item => item.client],
+            ['branch', 'Sucursal / Prospecto', item => item.branchName || item.prospect],
+            ['state', 'Estado', item => item.state]
+        ].map(([name, label, read]) => {
+            const selected = this.calendarFilters[name];
+            return {
+                name, label, id: 'calendar-filter-' + name,
+                placeholder: selected.length ? 'Agregar…' : 'Todos',
+                options: this.createFilterOptions(available.map(read).filter(value => !selected.includes(value))),
+                tags: selected.map(value => ({ value, remove: `Quitar ${label}: ${value}` }))
+            };
+        });
     }
 
     get activityExecutiveOptions() {
@@ -438,27 +617,6 @@ export default class AgendaCalendar extends LightningElement {
             : [{ id: '', name: 'Sin ejecutivo' }];
     }
 
-    get clientFilterOptions() {
-        return this.createFilterOptions(
-            [
-                ...this.allCalendarEvents.map(event =>
-                    event.extendedProps.partyName
-                ),
-                this.calendarFilters.client
-            ]
-        );
-    }
-
-    get stateFilterOptions() {
-        return this.createFilterOptions(
-            [
-                ...this.allCalendarEvents.map(event =>
-                    event.extendedProps.state
-                ),
-                this.calendarFilters.state
-            ]
-        );
-    }
 
     get hasSelectedBranch() {
         return Boolean(this.selectedBranchId);
@@ -481,61 +639,73 @@ export default class AgendaCalendar extends LightningElement {
 
     handleCalendarFilterChange(event) {
         const { name, value } = event.target;
-
-        this.calendarFilters = {
-            ...this.calendarFilters,
-            [name]: value
-        };
-
+        if (name === 'followUp') {
+            this.calendarFilters = { ...this.calendarFilters, followUp: value };
+        } else {
+            event.target.value = '';
+            const selected = this.calendarFilters[name];
+            if (!value || selected.includes(value)) return;
+            this.calendarFilters = { ...this.calendarFilters, [name]: [...selected, value] };
+        }
         this.applyCalendarFilters();
     }
 
-    handleClearCalendarFilters() {
+    removeCalendarTag(event) {
+        const { name, value } = event.currentTarget.dataset;
         this.calendarFilters = {
-            executive: '',
-            client: '',
-            state: '',
-            followUp: ''
+            ...this.calendarFilters,
+            [name]: this.calendarFilters[name].filter(item => item !== value)
         };
-
-        this.template
-            .querySelectorAll('.calendar-filter-field select')
-            .forEach((selectElement) => {
-                selectElement.value = '';
-            });
-
         this.applyCalendarFilters();
+        this.template.querySelector(`.calendar-filter-field select[name="${name}"]`)?.focus();
     }
 
     applyCalendarFilters() {
-        const { executive, client, state, followUp } = this.calendarFilters;
-
-        this.calendarEvents = this.allCalendarEvents.filter(event => {
-            const details = event.extendedProps;
-            const hiddenStatuses = ['Cancelada', 'Reagendada'];
-
-            return (
-                !hiddenStatuses.includes(details.status) &&
-                (!executive || details.executiveName === executive) &&
-                (!client || details.partyName === client) &&
-                (!state || details.state === state) &&
-                (followUp === '' || String(details.followUp) === followUp)
-            );
-        });
-
-        this.updateCalendarExecutives();
+        const { executive, client, branch, state, followUp } = this.calendarFilters;
+        const matches = (values, value) => !values.length || values.includes(value);
+        this.calendarEvents = this.allCalendarEvents.filter(({ extendedProps: details }) =>
+            !['Cancelada', 'Reagendada'].includes(details.status) &&
+            matches(executive, details.executiveName) &&
+            matches(client, details.client) &&
+            matches(branch, details.branchName || details.prospect) &&
+            matches(state, details.state) &&
+            (followUp === '' || String(details.followUp) === followUp)
+        );
+        this.updateCalendarExecutives(this.calendarEvents);
         this.totalActivities = this.calendarEvents.length;
 
         if (this.calendar) {
             this.calendar.removeAllEvents();
-            this.calendar.addEventSource(this.calendarEvents);
+            const events = this.calendarDisplayEvents;
+            this.calendar.addEventSource(events);
+            this.focusWeek(events);
         }
     }
 
-    updateCalendarExecutives() {
+    focusWeek(events) {
+        if (this.weekScrollFrame != null) cancelAnimationFrame(this.weekScrollFrame);
+        if (!this.isWeekView || !this.calendarRange) return;
+        const minute = weekScrollMinute(events, this.calendarRange);
+        // eslint-disable-next-line @lwc/lwc/no-async-operation -- Esperar a que se monte y mida la vista activa.
+        this.weekScrollFrame = requestAnimationFrame(() => {
+            this.weekScrollFrame = undefined;
+            const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'instant' : 'smooth';
+            if (this.showSplitWeek) {
+                this.template.querySelector('c-agenda-split-week')?.scrollToMinute(minute, behavior);
+                return;
+            }
+            const slots = this.template.querySelector('.agenda-fullcalendar .fc-timegrid-slots');
+            const scroller = slots?.closest('.fc-scroller');
+            if (scroller && slots.offsetHeight) {
+                scroller.scrollTo({ top: slots.offsetHeight * minute / 1440, behavior });
+            }
+        });
+    }
+
+    updateCalendarExecutives(matching) {
         const executiveNames = [
             ...new Set(
-                this.calendarEvents
+                matching
                     .map(event => event.extendedProps.executiveName)
                     .filter(Boolean)
             )
@@ -547,7 +717,8 @@ export default class AgendaCalendar extends LightningElement {
             return {
                 id: name,
                 name,
-                dotStyle: `background-color: ${palette.dotColor};`
+                initials: name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase(),
+                dotStyle: `--person-bg:${palette.backgroundColor};--person-text:${palette.textColor};--person-accent:${palette.dotColor}`
             };
         });
     }
@@ -585,6 +756,9 @@ export default class AgendaCalendar extends LightningElement {
                 executiveName,
                 activityTitle: record.Titulo__c || '',
                 activity: activityType,
+                startsAt: record.Inicio__c || '',
+                endsAt: record.Fin__c || '',
+                allDay: record.Todo_el_dia__c === true,
                 state: resolveMexicanState(record.Estado__c),
                 city: record.Ciudad__c || '',
                 client,
@@ -621,6 +795,11 @@ export default class AgendaCalendar extends LightningElement {
     }
 
     async renderedCallback() {
+        this.highlightWeekDay();
+        if (this.calendarNeedsSizeUpdate) {
+            this.calendarNeedsSizeUpdate = false;
+            this.calendar?.updateSize();
+        }
         this.syncActivityModalViewport();
         // Los textarea nativos usan la propiedad .value, también durante el dictado.
         this.syncNotesInputValue();
@@ -702,9 +881,20 @@ export default class AgendaCalendar extends LightningElement {
                 container,
                 {
                     locale: 'es',
+                    timeZone: 'UTC',
+                    initialDate: calendarWallTime(new Date(), userTimeZone).slice(0, 10),
+                    now: () => calendarWallTime(new Date(), userTimeZone),
+                    nowIndicator: true,
+                    allDayText: 'Todo el día / Sin horario',
+                    slotDuration: '00:30:00',
+                    scrollTime: '07:00:00',
+                    slotLabelFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
+                    eventTimeFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
+                    // Share horizontal space instead of covering simultaneous activities.
+                    views: { timeGridWeek: { firstDay: 1, slotEventOverlap: false, eventMaxStack: 2 } },
 
                     initialView:
-                        'dayGridMonth',
+                        this.calendarView,
 
                     headerToolbar:
                         false,
@@ -728,35 +918,52 @@ export default class AgendaCalendar extends LightningElement {
                         'block',
 
                     displayEventTime:
-                        false,
+                        true,
 
                     dayMaxEvents:
                         3,
 
                     events:
-                        this.calendarEvents,
+                        this.calendarDisplayEvents,
 
                     moreLinkContent:
                         information => {
                             return `+${information.num} más`;
                         },
 
+                    dayCellDidMount: info => this.mountWeekSlots(info),
                     dateClick:
                         information => {
+                            // En la cuadrícula horaria, el doble clic abre el formulario.
+                            if (information.view?.type === 'timeGridWeek' && !information.allDay) return;
                             this.openActivityModal(
-                                information.dateStr
+                                information.dateStr.slice(0, 10)
                             );
                         },
 
                     eventClick:
                         information => {
-                            this.openLoadedActivityDetail(
-                                information.event.id
-                            );
+                            this.handleCalendarActivityClick(information);
                         },
 
                     datesSet:
                         information => {
+                            if (information.startStr && information.endStr) {
+                                this.calendarRange = {
+                                    start: information.startStr.slice(0, 10),
+                                    end: information.endStr.slice(0, 10)
+                                };
+                                this.loadCurrentMonthActivities(information.view.currentStart);
+                            }
+                            const focus = this.calendar?.getDate?.() || information.view.currentStart;
+                            // Al cambiar de vista, FullCalendar puede devolver el inicio de la semana.
+                            const keepSelectedDay = information.view.type === 'timeGridWeek' &&
+                                this.miniFocus >= this.calendarRange?.start &&
+                                this.miniFocus < this.calendarRange?.end;
+                            if (!keepSelectedDay && focus instanceof Date && Number.isFinite(focus.getTime())) {
+                                this.miniFocus = focus.toISOString().slice(0, 10);
+                            }
+                            this.miniPage = this.miniFocus;
                             this.calendarTitle =
                                 this.getViewTitle(
                                     information.view
@@ -767,6 +974,7 @@ export default class AgendaCalendar extends LightningElement {
                                 () => {
                                     this.calendar
                                         ?.updateSize();
+                                    this.highlightWeekDay();
                                 }
                             );
                         },
@@ -784,7 +992,11 @@ export default class AgendaCalendar extends LightningElement {
                             this.styleCalendarEvent(
                                 information
                             );
-                        }
+                            this.bindPopoverActivity(information);
+                        },
+
+                    eventWillUnmount:
+                        information => this.unbindPopoverActivity(information.el)
                 }
             );
 
@@ -826,7 +1038,62 @@ export default class AgendaCalendar extends LightningElement {
         });
     }
 
+    handleCalendarActivityClick(information) {
+        information.jsEvent?.preventDefault();
+        if (this.openLoadedActivityDetail(information.event.extendedProps?.activityId || information.event.id)) {
+            information.el?.closest('.fc-popover')
+                ?.querySelector('.fc-popover-close')?.click();
+        }
+    }
+
+    bindPopoverActivity(information) {
+        const element = information.el;
+        if (!element.closest('.fc-popover')) return;
+        this.unbindPopoverActivity(element);
+        const mousedown = event => {
+            event.stopPropagation();
+        };
+        const click = event => {
+            event.stopPropagation();
+            this.handleCalendarActivityClick({ ...information, jsEvent: event });
+        };
+        element.addEventListener('mousedown', mousedown);
+        element.addEventListener('click', click);
+        this.popoverActivityHandlers.set(element, { mousedown, click });
+    }
+
+    unbindPopoverActivity(element) {
+        const handlers = this.popoverActivityHandlers.get(element);
+        if (!handlers) return;
+        element.removeEventListener('mousedown', handlers.mousedown);
+        element.removeEventListener('click', handlers.click);
+        this.popoverActivityHandlers.delete(element);
+    }
+
     createEventContent(information) {
+        if (information.view?.type === 'timeGridWeek') {
+            const event = information.event;
+            const props = event.extendedProps || {};
+            const card = document.createElement('div');
+            card.className = 'agenda-week-card';
+            if (information.timeText && !event.allDay) {
+                const time = document.createElement('span');
+                time.className = 'agenda-week-time';
+                time.textContent = information.timeText;
+                card.appendChild(time);
+            }
+            const title = document.createElement('strong');
+            title.className = 'agenda-week-title';
+            title.textContent = props.activityTitle || event.title;
+            card.appendChild(title);
+            if (props.executiveName) {
+                const executive = document.createElement('span');
+                executive.className = 'agenda-week-executive';
+                executive.textContent = props.executiveName;
+                card.appendChild(executive);
+            }
+            return { domNodes: [card] };
+        }
         const calendarEvent =
             information.event;
 
@@ -918,8 +1185,11 @@ export default class AgendaCalendar extends LightningElement {
         label.style.whiteSpace =
             'nowrap';
 
-        label.textContent =
-            calendarEvent.title;
+        label.textContent = `${information.timeText ? `${information.timeText} · ` : ''}${calendarEvent.title}`;
+        if (information.view?.type === 'timeGridWeek' && !calendarEvent.allDay) {
+            label.style.whiteSpace = 'normal';
+            content.style.alignItems = 'flex-start';
+        }
 
         content.appendChild(dot);
         content.appendChild(label);
@@ -961,14 +1231,14 @@ export default class AgendaCalendar extends LightningElement {
         );
 
         element.style.setProperty(
-            'border',
-            `1px solid ${borderColor}`,
+            'border-left',
+            `3px solid ${calendarEvent.extendedProps.dotColor || borderColor}`,
             'important'
         );
 
         element.style.setProperty(
             'border-radius',
-            '4px',
+            '6px',
             'important'
         );
 
@@ -1046,7 +1316,8 @@ export default class AgendaCalendar extends LightningElement {
                     'es-MX',
                     {
                         month: 'long',
-                        year: 'numeric'
+                        year: 'numeric',
+                        timeZone: 'UTC'
                     }
                 );
 
@@ -1065,7 +1336,39 @@ export default class AgendaCalendar extends LightningElement {
         return view.title;
     }
 
-    async openActivityModal(selectedDate) {
+    mountWeekSlots({ view, el }) {
+        if (view.type !== 'timeGridWeek' || !el.classList.contains('fc-timegrid-col')) return;
+        const frame = el.querySelector('.fc-timegrid-col-frame');
+        if (!frame || frame.querySelector('.agenda-week-slots')) return;
+        // FullCalendar mantiene los eventos y los enlaces +X por encima de esta capa.
+        const grid = document.createElement('div');
+        grid.className = 'agenda-week-slots';
+        const date = el.dataset.date;
+        for (let minute = 0; minute < 1440; minute += 30) {
+            const slot = document.createElement('span');
+            slot.dataset.minute = String(minute);
+            slot.title = 'Clic para seleccionar · Doble clic para crear una actividad';
+            grid.appendChild(slot);
+        }
+        grid.addEventListener('click', ({ target }) => {
+            if (target.dataset.minute === undefined) return;
+            this.template.querySelector('.agenda-week-slots .is-selected')?.classList.remove('is-selected');
+            target.classList.add('is-selected');
+        });
+        grid.addEventListener('dblclick', event => {
+            const minute = Number(event.target.dataset.minute);
+            if (!Number.isFinite(minute)) return;
+            event.preventDefault();
+            // La fecha de la columna ya corresponde al horario local de Salesforce.
+            const midnight = Date.parse(`${date}T00:00:00Z`);
+            const start = new Date(midnight + minute * 60000).toISOString();
+            const end = new Date(midnight + (minute + 30) * 60000).toISOString();
+            this.openActivityModal(date, start.slice(11, 16), end.slice(0, 10), end.slice(11, 16));
+        });
+        frame.appendChild(grid);
+    }
+
+    async openActivityModal(selectedDate, startTime = '', endDate = selectedDate, endTime = '') {
         if (selectedDate < this.minimumActivityDate) {
             this.showToast(
                 'Fecha no disponible',
@@ -1084,7 +1387,10 @@ export default class AgendaCalendar extends LightningElement {
         this.activityForm = {
             ...this.getEmptyActivityForm(),
             executive: this.currentUserId,
-            startDate: selectedDate
+            startDate: selectedDate,
+            startTime,
+            endDate,
+            endTime
         };
 
         this.activityTargetType = 'client';
@@ -1524,14 +1830,11 @@ get isFollowUpResolutionInputReadOnly() {
             return;
         }
 
-        const separator = this.notesBeforeDictation ? ' ' : '';
         const targetConfig = this.getSpeechTargetConfig();
         if (!targetConfig) {
             return;
         }
-        const updatedText = (
-            `${this.notesBeforeDictation}${separator}${transcribedText}`
-        ).slice(0, targetConfig.maxLength);
+        const updatedText = appendAgendaDictation(this.notesBeforeDictation, transcribedText, targetConfig.maxLength);
 
         this.setSpeechTargetValue(this.speechDictationTarget, updatedText);
         this.notesDictationHasText = true;
@@ -1551,6 +1854,11 @@ get isFollowUpResolutionInputReadOnly() {
                     field.value = value;
                 }
             });
+    }
+
+    validateTextEditors() {
+        return Array.from(this.template.querySelectorAll('c-agenda-text-editor'))
+            .map(editor => editor.reportValidity()).every(Boolean);
     }
 
     getSpeechTargetConfig(target = this.speechDictationTarget) {
@@ -1726,12 +2034,17 @@ isDictatingTarget(target) {
         const fieldName =
             event.target.name;
 
-        const fieldValue =
+        let fieldValue =
             event.target.type ===
             'checkbox'
                 ? event.target.checked
                 : event.detail?.value ??
                     event.target.value;
+
+        // Salesforce time inputs emit ISO times (HH:mm:ss.SSS); the form uses HH:mm.
+        if (['startTime', 'endTime'].includes(fieldName)) {
+            fieldValue = String(fieldValue || '').slice(0, 5);
+        }
 
         if (
             ['notes', 'exceptionJustification'].includes(fieldName) &&
@@ -1762,6 +2075,10 @@ isDictatingTarget(target) {
             }
         }
 
+        if (fieldName === 'startDate' && (!updatedForm.endDate || updatedForm.endDate < fieldValue)) {
+            updatedForm.endDate = fieldValue;
+        }
+
         if (fieldName === 'callReplacement' && fieldValue !== 'yes') {
             updatedForm.callExceptionReason = '';
             updatedForm.exceptionJustification = '';
@@ -1775,6 +2092,10 @@ isDictatingTarget(target) {
 
     async handleSaveActivity(event) {
         event.preventDefault();
+        if (!this.validateTextEditors()) return;
+        const timeInputsValid = Array.from(this.template.querySelectorAll('.activity-time-input'))
+            .map(input => input.reportValidity()).every(valid => valid !== false);
+        if (!timeInputsValid) return;
 
         if (this.isActivitySaveDisabled) {
             return;
@@ -1805,11 +2126,18 @@ isDictatingTarget(target) {
             submittedForm.get('city') || ''
         ).trim();
 
-        const notes = String(
-            submittedForm.get('notes') || ''
-        ).trim();
+        const notes = String(this.activityForm.notes || '').trim();
 
         const followUp = submittedForm.has('followUp');
+        const allDay = this.activityForm.allDay === true;
+        const endDate = this.activityForm.endDate || startDate;
+        const startTime = this.activityForm.startTime;
+        const endTime = this.activityForm.endTime;
+        if (endDate < startDate || (!allDay && (!startTime || !endTime ||
+            (endDate === startDate && endTime <= startTime)))) {
+            this.showToast('Horario no válido', 'Indica inicio y fin válidos; el fin debe ser posterior al inicio.', 'warning');
+            return;
+        }
 
         if (!title || !activity || !startDate) {
             this.showToast(
@@ -1852,7 +2180,7 @@ isDictatingTarget(target) {
 
         if (
             this.requiresExceptionJustification &&
-            !this.activityForm.exceptionJustification.trim()
+            !hasAgendaText(this.activityForm.exceptionJustification)
         ) {
             this.showToast(
                 'Falta información',
@@ -1910,6 +2238,7 @@ isDictatingTarget(target) {
                 isOtherActivity: this.isOtherTarget,
                 activityType: activity,
                 date: startDate,
+                startTime, endDate, endTime, allDay,
                 state,
                 city,
                 prospectId: this.isProspectTarget
@@ -1985,8 +2314,7 @@ isDictatingTarget(target) {
         }
 
         this.calendar.prev();
-
-        this.loadCurrentMonthActivities(
+        if (!this.calendarRange) this.loadCurrentMonthActivities(
             this.calendar.getDate()
         );
     }
@@ -1997,8 +2325,7 @@ isDictatingTarget(target) {
         }
 
         this.calendar.next();
-
-        this.loadCurrentMonthActivities(
+        if (!this.calendarRange) this.loadCurrentMonthActivities(
             this.calendar.getDate()
         );
     }
@@ -2103,8 +2430,9 @@ isDictatingTarget(target) {
                 context,
                 dateLabel: this.formatActivityDate(event.start),
                 location: location || 'Sin ubicación',
-                status: details.status || 'Sin estatus',
-                statusClass: this.getActivityStatusClass(details.status),
+                status: this.getActivityDisplayStatus(details),
+                statusClass: this.getActivityStatusClass(this.getActivityDisplayStatus(details)),
+                showFollowUp: details.activity !== 'Vacaciones',
                 followUpLabel: details.followUp
                     ? 'Requiere seguimiento'
                     : 'Sin seguimiento',
@@ -2160,6 +2488,10 @@ isDictatingTarget(target) {
     matchesMyActivityStatusFilter(event, status = this.myActivityStatusFilter) {
         if (status === 'Todas') {
             return true;
+        }
+
+        if (this.getActivityDisplayStatus(event.extendedProps) === 'Sin estatus') {
+            return false;
         }
 
         if (status === 'Seguimiento') {
@@ -2238,6 +2570,22 @@ isDictatingTarget(target) {
         }
 
         return 'activity-type-icon';
+    }
+
+    getActivityDisplayStatus(details) {
+        return details.activity === 'Vacaciones' && details.status === 'Programada'
+            ? 'Sin estatus'
+            : details.status || 'Sin estatus';
+    }
+
+    get activityDisplayStatus() {
+        return this.getActivityDisplayStatus(this.activityForm);
+    }
+
+    get activityStatusBadgeClass() {
+        return this.activityDisplayStatus === 'Sin estatus'
+            ? 'activity-status-badge is-neutral'
+            : 'activity-status-badge';
     }
 
     getActivityStatusClass(status) {
@@ -2579,6 +2927,36 @@ isDictatingTarget(target) {
         );
     }
 
+    get isActivityCompletionDateBlocked() {
+        // Use the Salesforce user's day, matching Apex Date.today(), not UTC
+        // or the month currently displayed in the calendar.
+        const parts = new Intl.DateTimeFormat('en-US', {
+            timeZone: userTimeZone, year: 'numeric', month: '2-digit', day: '2-digit'
+        }).formatToParts(new Date());
+        const value = type => parts.find(part => part.type === type).value;
+        const today = `${value('year')}-${value('month')}-${value('day')}`;
+        const scheduledDate = String(this.activityForm.startDate || '').slice(0, 10);
+        return !scheduledDate || scheduledDate > today;
+    }
+
+    get isCompleteActivityDisabled() {
+        return this.activityForm.activity === 'Vacaciones' ||
+            this.isActivityHeaderActionDisabled || this.isActivityCompletionDateBlocked;
+    }
+
+    get activityCompletionTooltip() {
+        if (this.activityForm.activity === 'Vacaciones') {
+            return 'Las vacaciones no requieren completarse. Puedes reagendarlas o cancelarlas.';
+        }
+        return this.isActivityCompletionDateBlocked
+            ? 'No puedes completar la actividad hasta la fecha programada.'
+            : 'Completar actividad';
+    }
+
+    get activityCompletionTooltipTabIndex() {
+        return this.activityForm.activity === 'Vacaciones' || this.isActivityCompletionDateBlocked ? '0' : '-1';
+    }
+
     get canEditActivityDetails() {
         return (
             this.isViewingActivity &&
@@ -2644,7 +3022,9 @@ isDictatingTarget(target) {
     }
 
     handleNewActivityFromList() {
-        this.openActivityModal(this.minimumActivityDate);
+        const date = this.isCalendarSectionSelected && this.miniFocus > this.minimumActivityDate
+            ? this.miniFocus : this.minimumActivityDate;
+        this.openActivityModal(date);
     }
 
     openLoadedActivityDetail(activityId) {
@@ -2677,6 +3057,10 @@ isDictatingTarget(target) {
             activity: details.activity,
             executive: details.executiveName || '',
             startDate: selectedActivity.start,
+            startTime: this.schedulePart(details.startsAt, 'time'),
+            endDate: this.schedulePart(details.endsAt, 'date', details.allDay),
+            endTime: this.schedulePart(details.endsAt, 'time'),
+            allDay: details.allDay,
             state: details.state,
             city: details.city,
             client: details.client,
@@ -2704,14 +3088,6 @@ isDictatingTarget(target) {
         this.isActivityModalOpen = true;
     }
 
-    handleMobileAddActivity() {
-        const date = this.calendar?.getDate() || new Date();
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
-
-        this.openActivityModal(`${year}-${month}-${day}`);
-    }
 
     openRescheduleActivity() {
         this.disposeNotesSpeechRecognition();
@@ -2764,7 +3140,7 @@ isDictatingTarget(target) {
     }
 
     async handleCompleteActivity() {
-        if (!this.selectedActivityId || this.isProcessingActivityAction) {
+        if (!this.selectedActivityId || this.isCompleteActivityDisabled) {
             return;
         }
 
@@ -2783,7 +3159,7 @@ isDictatingTarget(target) {
     }
 
     async completeSelectedActivity(followUpResolution = null) {
-        if (!this.selectedActivityId || this.isProcessingActivityAction) {
+        if (!this.selectedActivityId || this.isCompleteActivityDisabled) {
             return;
         }
 
@@ -2835,6 +3211,7 @@ isDictatingTarget(target) {
 
     async handleCompleteFollowUp(event) {
         event.preventDefault();
+        if (!this.validateTextEditors()) return;
 
         if (this.isActivityActionButtonDisabled) {
             return;
@@ -2843,7 +3220,7 @@ isDictatingTarget(target) {
         const followUpResolution =
             this.followUpCompletionSummary.trim();
 
-        if (!followUpResolution) {
+        if (!hasAgendaText(followUpResolution)) {
             this.showToast(
                 'Falta información',
                 'Escribe el resumen de resolución.',
@@ -2857,6 +3234,7 @@ isDictatingTarget(target) {
     // FIN: CIERRE DE ACTIVIDAD CON SEGUIMIENTO
 
     async handleUpdateActivityDetails() {
+        if (!this.validateTextEditors()) return;
         if (
             !this.selectedActivityId ||
             this.isUpdateActivityDisabled
@@ -2944,6 +3322,7 @@ isDictatingTarget(target) {
 
     async handleConfirmActivityAction(event) {
         event.preventDefault();
+        if (!this.validateTextEditors()) return;
 
         if (
             !this.selectedActivityId ||
@@ -2957,7 +3336,7 @@ isDictatingTarget(target) {
         const justification =
             this.activityActionForm.justification.trim();
 
-        if (!justification) {
+        if (!hasAgendaText(justification)) {
             this.showToast(
                 'Falta información',
                 'Escribe la justificación.',
@@ -3605,6 +3984,7 @@ isDictatingTarget(target) {
     }
 
     handleDocumentClick() {
+        this.closeOverdueList();
         this.openLocationField = '';
         this.isProspectDropdownOpen = false;
         this.isClientDropdownOpen = false;
@@ -3613,6 +3993,7 @@ isDictatingTarget(target) {
     }
 
     disconnectedCallback() {
+        if (this.weekScrollFrame != null) cancelAnimationFrame(this.weekScrollFrame);
         this.stopActivityModalViewportTracking();
         this.calendarResizeObserver?.disconnect();
         this.calendarResizeObserver = undefined;

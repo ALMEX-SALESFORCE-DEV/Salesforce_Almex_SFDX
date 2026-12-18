@@ -1,0 +1,51 @@
+<template>
+    <p class="split-hint">Calendarios por ejecutivo · Desplázate horizontalmente para comparar. Pulsa un día para crear una actividad.</p>
+    <template lwc:if={hasPeople}>
+        <div class="split-scroll" tabindex="0" role="region" aria-label="Calendarios semanales por ejecutivo">
+            <div class="split-board" style={boardStyle}>
+                <aside class="shared-axis" aria-label="Horas compartidas">
+                    <div class="axis-heading">Hora</div>
+                    <div class="axis-banner">Todo el día</div>
+                    <div class="axis-hours"><template for:each={hours} for:item="hour"><div key={hour.key}>{hour.label}</div></template></div>
+                </aside>
+                <template for:each={people} for:item="person">
+                    <section key={person.key} class="person-calendar" style={person.style} aria-label={person.name}>
+                        <header class="person-heading"><h2 title={person.name}>{person.name}</h2>
+                            <div class="week-days"><template for:each={person.days} for:item="day">
+                                <button key={day.date} type="button" aria-current={day.selected} data-date={day.date} title={day.createLabel} onclick={createActivity}>{day.label}</button>
+                            </template></div>
+                        </header>
+                        <div class="person-banners"><template for:each={person.banners} for:item="banner">
+                            <button key={banner.id} type="button" data-id={banner.id} style={banner.style} title={banner.description} onclick={selectActivity}>{banner.title}</button>
+                        </template></div>
+                        <div class="person-hours"><template for:each={person.days} for:item="day">
+                            <div key={day.date} class="day-hours">
+                                <template for:each={day.groups} for:item="group">
+                                    <template lwc:if={group.isMultiple}>
+                                        <button key={group.key} type="button" class="split-event is-group" style={group.style} data-group={group.key}
+                                            title={group.description} onclick={openGroup}><small>{group.time}</small><strong>{group.title}</strong><span>Ver listado</span></button>
+                                    </template>
+                                    <template lwc:else>
+                                        <button key={group.key} type="button" class="split-event" style={group.style} data-id={group.id}
+                                            title={group.description} onclick={selectActivity}><small>{group.time}</small><strong>{group.title}</strong></button>
+                                    </template>
+                                </template>
+                            </div>
+                        </template></div>
+                    </section>
+                </template>
+            </div>
+        </div>
+    </template>
+    <template lwc:else><p class="split-empty">No hay actividades en esta semana con los filtros seleccionados.</p></template>
+    <template lwc:if={selectedGroup}>
+        <div class="split-backdrop" onclick={handleBackdrop} onkeydown={handleDialogKey}>
+            <section class="split-dialog" role="dialog" aria-modal="true" aria-label="Actividades coincidentes">
+                <header><h2>Actividades coincidentes</h2><button type="button" class="split-dialog-close" aria-label="Cerrar listado" onclick={closeGroup}>×</button></header>
+                <div class="split-dialog-items"><template for:each={selectedGroup.items} for:item="item">
+                    <button key={item.id} type="button" data-id={item.id} onclick={selectActivity}><small>{item.time}</small><strong>{item.title}</strong></button>
+                </template></div>
+            </section>
+        </div>
+    </template>
+</template>

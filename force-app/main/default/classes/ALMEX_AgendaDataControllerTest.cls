@@ -13,6 +13,34 @@
  */
 @IsTest(SeeAllData=false)
 private class ALMEX_AgendaDataControllerTest {
+    @IsTest
+    static void breakdownAccessAllowsAdminOnlyTemporarilyInQa() {
+        Id qa = '00DWE00000XvZqr2AF';
+        Id prod = '00DHu000007vn2zMAA';
+        Assert.isTrue(ALMEX_AgendaDataController.isActivityBreakdownProfile('00eHu000003O3hMIAS', qa));
+        Assert.isFalse(ALMEX_AgendaDataController.isActivityBreakdownProfile('00eHu000003O3hMIAS', prod));
+        Assert.isTrue(ALMEX_AgendaDataController.isActivityBreakdownProfile('00eV5000004eIYbIAM', prod));
+        Assert.isTrue(ALMEX_AgendaDataController.isActivityBreakdownProfile('00eV5000004e0QQIAY', prod));
+        Assert.isFalse(ALMEX_AgendaDataController.isActivityBreakdownProfile('00eV5000004e0QUIAY', qa));
+    }
+    @IsTest
+    static void calendarIncludesSpanningActivitiesWithoutDuplicatingThem() {
+        Date first = Date.newInstance(2099, 12, 1);
+        Actividad_de_Agenda__c spanning = buildActivity('Cruza de mes', first.addDays(-2), null, 'Prospecto');
+        spanning.Inicio__c = Datetime.newInstance(first.addDays(-2), Time.newInstance(10, 0, 0, 0));
+        spanning.Fin__c = Datetime.newInstance(first.addDays(1), Time.newInstance(12, 0, 0, 0));
+        Actividad_de_Agenda__c excluded = buildActivity('Final exclusivo', first.addDays(-1), null, 'Prospecto');
+        excluded.Inicio__c = Datetime.newInstance(first.addDays(-1), Time.newInstance(10, 0, 0, 0));
+        excluded.Fin__c = Datetime.newInstance(first, Time.newInstance(0, 0, 0, 0));
+        insert new List<Actividad_de_Agenda__c>{spanning, excluded};
+        Test.startTest();
+        List<Actividad_de_Agenda__c> result = ALMEX_AgendaDataController.getCalendarActivities(first, first.addDays(7));
+        Test.stopTest();
+        Assert.areEqual(1, result.size());
+        Assert.areEqual(spanning.Id, result[0].Id);
+        Set<Id> activityIds = new Set<Id>{spanning.Id, excluded.Id};
+        Assert.areEqual(2, [SELECT count() FROM Actividad_de_Agenda__c WHERE Id IN :activityIds]);
+    }
 
     // =====================================================================
     // 1. DATOS BASE COMPARTIDOS POR TODAS LAS PRUEBAS
@@ -61,6 +89,78 @@ private class ALMEX_AgendaDataControllerTest {
         );
     }
 
+    @IsTest
+    static void completionRejectsFutureDates() {
+        List<Actividad_de_Agenda__c> activities = new List<Actividad_de_Agenda__c>();
+        for (Boolean followUp : new List<Boolean>{false, true}) {
+            Actividad_de_Agenda__c activity = buildActivity(
+                'SaFo-67 futura', Date.today().addDays(1), null, 'Prospecto prueba'
+            );
+            activity.Seguimiento__c = followUp;
+            activities.add(activity);
+        }
+        insert activities;
+        Test.startTest();
+        for (Actividad_de_Agenda__c activity : activities) {
+            Boolean rejected = false;
+            try {
+                ALMEX_AgendaDataController.completeActivity(activity.Id, 'Resumen.');
+            } catch (AuraHandledException expected) {
+                rejected = true;
+            }
+            System.assert(rejected, 'No se debe completar una actividad futura, con o sin seguimiento.');
+        }
+        Test.stopTest();
+        Map<Id, Actividad_de_Agenda__c> stored = new Map<Id, Actividad_de_Agenda__c>([
+            SELECT Estatus__c, Seguimiento__c, Justificacion__c
+            FROM Actividad_de_Agenda__c WHERE Id IN :activities
+        ]);
+        for (Actividad_de_Agenda__c activity : activities) {
+            System.assertEquals('Programada', stored.get(activity.Id).Estatus__c);
+            System.assertEquals(activity.Seguimiento__c, stored.get(activity.Id).Seguimiento__c);
+            System.assertEquals(null, stored.get(activity.Id).Justificacion__c);
+        }
+    }
+
+    @IsTest
+    static void completionAllowsTodayAndPastDates() {
+        List<Actividad_de_Agenda__c> activities = new List<Actividad_de_Agenda__c>{
+            buildActivity('SaFo-67 hoy', Date.today(), null, 'Prospecto prueba'),
+            buildActivity('SaFo-67 vencida', Date.today().addDays(-1), null, 'Prospecto prueba')
+        };
+        activities[1].Seguimiento__c = true;
+        insert activities;
+        Test.startTest();
+        for (Actividad_de_Agenda__c activity : activities) {
+            ALMEX_AgendaDataController.completeActivity(activity.Id, 'Pendientes resueltos.');
+        }
+        Test.stopTest();
+        for (Actividad_de_Agenda__c stored : [
+            SELECT Estatus__c, Seguimiento__c FROM Actividad_de_Agenda__c WHERE Id IN :activities
+        ]) {
+            System.assertEquals('Completada', stored.Estatus__c);
+            System.assertEquals(false, stored.Seguimiento__c);
+        }
+    }
+
+    @IsTest
+    static void futureActivitiesCanStillCancelAndReschedule() {
+        Actividad_de_Agenda__c cancelled = insertScheduledActivity('SaFo-67 cancelar', Date.today().addDays(1));
+        Actividad_de_Agenda__c rescheduled = insertScheduledActivity('SaFo-67 reagendar', Date.today().addDays(1));
+        Test.startTest();
+        ALMEX_AgendaDataController.cancelActivity(cancelled.Id, 'Cambio de planes.');
+        Id replacement = ALMEX_AgendaDataController.rescheduleActivity(
+            rescheduled.Id, Date.today().addDays(2), 'Nueva cita.'
+        );
+        Test.stopTest();
+        System.assertEquals('Cancelada', [SELECT Estatus__c FROM Actividad_de_Agenda__c WHERE Id = :cancelled.Id].Estatus__c);
+        System.assertEquals('Reagendada', [SELECT Estatus__c FROM Actividad_de_Agenda__c WHERE Id = :rescheduled.Id].Estatus__c);
+        Actividad_de_Agenda__c next = [SELECT Estatus__c, Fecha__c, Actividad_Original__c FROM Actividad_de_Agenda__c WHERE Id = :replacement];
+        System.assertEquals('Programada', next.Estatus__c);
+        System.assertEquals(Date.today().addDays(2), next.Fecha__c);
+        System.assertEquals(rescheduled.Id, next.Actividad_Original__c);
+    }
+
     // =====================================================================
     // 2. FLUJO PRINCIPAL: PROSPECTO, EDICIÓN Y FINALIZACIÓN
     // =====================================================================
@@ -80,7 +180,7 @@ private class ALMEX_AgendaDataControllerTest {
             WHERE Company = 'ALMEX Test'
             LIMIT 1
         ];
-        Date activityDate = Date.today().addDays(5);
+        Date activityDate = Date.today();
 
         // Reinicia los límites de ejecución para medir únicamente el código
         // productivo invocado dentro de este bloque.
@@ -814,7 +914,7 @@ private class ALMEX_AgendaDataControllerTest {
         Actividad_de_Agenda__c original = insertScheduledActivity(
             'Visita con cambios de fecha', Date.today().addDays(2)
         );
-        Date finalDate = Date.today().addDays(14);
+        Date finalDate = Date.today();
 
         Test.startTest();
         Id replacementId = ALMEX_AgendaDataController.rescheduleActivity(
@@ -1283,11 +1383,26 @@ private class ALMEX_AgendaDataControllerTest {
             System.assertEquals(false, detail.Cuenta_para_frecuencia__c);
             System.assertEquals(UserInfo.getName(), detail.Ejecutivo__c);
             Id replacement = ALMEX_AgendaDataController.rescheduleActivity(
-                activityId, Date.today().addDays(3), 'Cambio de fecha.'
+                activityId, Date.today(), 'Cambio de fecha.'
             );
-            ALMEX_AgendaDataController.completeActivity(replacement, null);
-            System.assertEquals('Completada',
-                ALMEX_AgendaDataController.getActivityDetail(replacement).Estatus__c);
+            if (activityType == 'Vacaciones') {
+                Boolean vacationRejected = false;
+                try {
+                    ALMEX_AgendaDataController.completeActivity(replacement, null);
+                } catch (AuraHandledException expected) {
+                    vacationRejected = true;
+                }
+                System.assert(vacationRejected, 'Las vacaciones no deben completarse.');
+                System.assertEquals('Programada',
+                    ALMEX_AgendaDataController.getActivityDetail(replacement).Estatus__c);
+                ALMEX_AgendaDataController.cancelActivity(replacement, 'Vacaciones canceladas.');
+                System.assertEquals('Cancelada',
+                    ALMEX_AgendaDataController.getActivityDetail(replacement).Estatus__c);
+            } else {
+                ALMEX_AgendaDataController.completeActivity(replacement, null);
+                System.assertEquals('Completada',
+                    ALMEX_AgendaDataController.getActivityDetail(replacement).Estatus__c);
+            }
         }
         Boolean rejectedCommercialType = false;
         try {
@@ -1297,6 +1412,120 @@ private class ALMEX_AgendaDataControllerTest {
         }
         System.assert(rejectedCommercialType, 'Otro no debe omitir las validaciones de una visita comercial.');
         Test.stopTest();
+    }
+
+    @IsTest
+    static void scheduledActivitiesKeepHoursAndAllDayWhenRescheduled() {
+        Date day = Date.today().addDays(2);
+        Test.startTest();
+        Id timed = ALMEX_AgendaDataController.createActivityWithSchedule(
+            'Horario', 'Otro', day, null, null, null, null, false, null, false,
+            null, null, null, true, '09:15', day, '10:45', false);
+        Actividad_de_Agenda__c detail = ALMEX_AgendaDataController.getActivityDetail(timed);
+        System.assertEquals(Datetime.newInstance(day, Time.newInstance(9,15,0,0)), detail.Inicio__c);
+        System.assertEquals(Datetime.newInstance(day, Time.newInstance(10,45,0,0)), detail.Fin__c);
+        update new Actividad_de_Agenda__c(Id = timed, Clave_Outlook__c = 'buzon:evento-test');
+        Id shifted = ALMEX_AgendaDataController.rescheduleActivity(timed, day.addDays(3), 'Cambio');
+        detail = ALMEX_AgendaDataController.getActivityDetail(shifted);
+        System.assertEquals(day.addDays(3), detail.Inicio__c.date());
+        System.assertEquals(Time.newInstance(9,15,0,0), detail.Inicio__c.time());
+        System.assertEquals(Time.newInstance(10,45,0,0), detail.Fin__c.time());
+        System.assertEquals(null, [SELECT Clave_Outlook__c FROM Actividad_de_Agenda__c WHERE Id = :shifted].Clave_Outlook__c);
+        Id vacation = ALMEX_AgendaDataController.createActivityWithSchedule(
+            'Descanso', 'Vacaciones', day, null, null, null, null, false, null, false,
+            null, null, null, true, null, day.addDays(4), null, true);
+        detail = ALMEX_AgendaDataController.getActivityDetail(vacation);
+        System.assertEquals(true, detail.Todo_el_dia__c);
+        System.assertEquals(day.addDays(5), detail.Fin__c.date(), 'El fin de todo el día es exclusivo.');
+        Test.stopTest();
+    }
+
+    @IsTest
+    static void formattedNotesAndJustificationsRoundTrip() {
+        String html = '<p><strong>Acuerdo</strong> <span style="color: red;">prioritario</span></p><ul><li>Enviar cotización</li></ul>';
+        String longReason = '<p><strong>Justificación detallada:</strong> ' + 'Detalle comercial. '.repeat(30) + '</p>';
+        Test.startTest();
+        Id activityId = ALMEX_AgendaDataController.createOtherActivity('Texto con formato', 'Otro', Date.today(), true, html);
+        ALMEX_AgendaDataController.updateActivityDetails(activityId, true, html, longReason);
+        Actividad_de_Agenda__c detail = ALMEX_AgendaDataController.getActivityDetail(activityId);
+        System.assertEquals(html, detail.Notas__c);
+        System.assertEquals(longReason, detail.Justificacion_de_excepcion__c);
+        ALMEX_AgendaDataController.completeActivity(activityId, html);
+        System.assertEquals(html, ALMEX_AgendaDataController.getActivityDetail(activityId).Justificacion__c);
+        Id nextId = ALMEX_AgendaDataController.createOtherActivity('Reagendar', 'Otro', Date.today(), false, html);
+        Id replacement = ALMEX_AgendaDataController.rescheduleActivity(nextId, Date.today().addDays(2), html);
+        System.assertEquals(html, ALMEX_AgendaDataController.getActivityDetail(nextId).Justificacion__c);
+        System.assertEquals(html, ALMEX_AgendaDataController.getActivityDetail(replacement).Notas__c);
+        ALMEX_AgendaDataController.cancelActivity(replacement, html);
+        System.assertEquals(html, ALMEX_AgendaDataController.getActivityDetail(replacement).Justificacion__c);
+        Test.stopTest();
+    }
+
+    @IsTest
+    static void formattedTextCannotBypassRequiredFieldsOrEmbedImages() {
+        Id activityId = ALMEX_AgendaDataController.createOtherActivity('Validar', 'Otro', Date.today(), false, 'Texto anterior');
+        Test.startTest();
+        for (String invalid : new List<String>{'<p><br></p>', '<p>&nbsp;</p>', '<p>Texto<img src="https://example.test/x"></p>'}) {
+            Boolean rejected = false;
+            try { ALMEX_AgendaDataController.cancelActivity(activityId, invalid); }
+            catch (AuraHandledException expected) { rejected = true; }
+            System.assert(rejected, 'No debe aceptar contenido vacío ni imágenes.');
+        }
+        System.assertEquals('Programada', ALMEX_AgendaDataController.getActivityDetail(activityId).Estatus__c);
+        System.assertEquals('Texto anterior', ALMEX_AgendaDataController.getActivityDetail(activityId).Notas__c);
+        Test.stopTest();
+    }
+
+    @IsTest
+    static void scheduledActivitiesRejectInvalidRangesAndCommercialBypass() {
+        Integer beforeCount = [SELECT COUNT() FROM Actividad_de_Agenda__c];
+        Test.startTest();
+        for (String invalidKind : new List<String>{'reversed', 'missing', 'commercial'}) {
+            Boolean rejected = false;
+            try {
+                ALMEX_AgendaDataController.createActivityWithSchedule(
+                    'Inválida', invalidKind == 'commercial' ? 'Visita' : 'Otro', Date.today(),
+                    null, null, null, null, false, null, false, null, null, null, true,
+                    invalidKind == 'missing' ? null : '12:00', Date.today(),
+                    invalidKind == 'reversed' ? '11:00' : '13:00', false);
+            } catch (AuraHandledException expected) { rejected = true; }
+            System.assert(rejected, invalidKind);
+        }
+        Test.stopTest();
+        System.assertEquals(beforeCount, [SELECT COUNT() FROM Actividad_de_Agenda__c]);
+    }
+
+    @IsTest
+    static void overdueActivitiesArePersonalAcrossMonthsAndPaged() {
+        User otherUser = createBranchAccessTestUser(false, 'overdue');
+        insert otherUser;
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            List<Actividad_de_Agenda__c> records = new List<Actividad_de_Agenda__c>();
+            for (Integer i = 0; i < 102; i++) {
+                records.add(buildActivity('Vencida ' + i, Date.today().addMonths(-1), null, 'Prospecto'));
+            }
+            Actividad_de_Agenda__c other = buildActivity('Ajena', Date.today().addDays(-2), null, 'Prospecto');
+            other.OwnerId = otherUser.Id;
+            records.add(other);
+            records.add(buildActivity('Hoy', Date.today(), null, 'Prospecto'));
+            for (String status : new List<String>{'Completada', 'Cancelada', 'Reagendada'}) {
+                Actividad_de_Agenda__c closed = buildActivity(status, Date.today().addDays(-2), null, 'Prospecto');
+                closed.Estatus__c = status;
+                records.add(closed);
+            }
+            Actividad_de_Agenda__c vacation = buildActivity('Vacaciones', Date.today().addDays(-2), null, null);
+            vacation.Tipo_de_actividad__c = 'Vacaciones';
+            records.add(vacation);
+            insert records;
+            Test.startTest();
+            ALMEX_AgendaDataController.OverdueActivitiesPage first = ALMEX_AgendaDataController.getOverdueActivities(null, null);
+            System.assertEquals(102, first.total);
+            System.assertEquals(100, first.records.size());
+            Actividad_de_Agenda__c last = first.records[99];
+            ALMEX_AgendaDataController.OverdueActivitiesPage second = ALMEX_AgendaDataController.getOverdueActivities(last.Fecha__c, last.Id);
+            System.assertEquals(2, second.records.size());
+            Test.stopTest();
+        }
     }
 
     @IsTest
@@ -1334,7 +1563,7 @@ private class ALMEX_AgendaDataControllerTest {
             );
             ALMEX_AgendaDataController.updateActivityDetails(activityId, false, 'Notas actualizadas.', null);
             Id replacement = ALMEX_AgendaDataController.rescheduleActivity(
-                activityId, Date.today().addDays(2), 'Cambio de fecha.'
+                activityId, Date.today(), 'Cambio de fecha.'
             );
             ALMEX_AgendaDataController.completeActivity(replacement, null);
             System.assertEquals(privateClient.Id,

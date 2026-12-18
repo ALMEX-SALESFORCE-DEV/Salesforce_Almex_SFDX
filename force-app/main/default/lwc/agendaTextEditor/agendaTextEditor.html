@@ -1,0 +1,18 @@
+<template>
+    <template lwc:if={readOnly}>
+        <div class="formatted-text" role="region" aria-label={label}>
+            <lightning-formatted-rich-text value={htmlValue} disable-linkify></lightning-formatted-rich-text>
+        </div>
+    </template>
+    <template lwc:else>
+        <lightning-input-rich-text value={htmlValue} formats={formats} label={label}
+            placeholder={placeholder} valid={valid} message-when-bad-input={errorMessage}
+            onchange={handleChange}>
+            <lightning-rich-text-toolbar-button-group slot="toolbar" aria-label="Resaltado">
+                <lightning-rich-text-toolbar-button icon-name="utility:brush" icon-alternative-text="Resaltar texto"
+                    title="Resaltar o quitar resaltado amarillo" onclick={handleHighlight}></lightning-rich-text-toolbar-button>
+            </lightning-rich-text-toolbar-button-group>
+        </lightning-input-rich-text>
+        <template lwc:if={errorMessage}><p class="editor-error" role="alert">{errorMessage}</p></template>
+    </template>
+</template>

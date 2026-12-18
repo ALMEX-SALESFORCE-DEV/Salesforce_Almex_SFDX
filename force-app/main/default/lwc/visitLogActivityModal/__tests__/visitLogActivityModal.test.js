@@ -23,4 +23,22 @@ describe('Detalle: cliente guardado en la actividad', () => {
         const values = Array.from(element.shadowRoot.querySelectorAll('input')).map(input => input.value);
         expect(values).toContain('Cliente sin sucursal');
     });
+
+    it('incluye inicio y fin en el detalle y presenta el fin inclusivo para todo el día', async () => {
+        getAgendaActivityDetail.mockResolvedValue({
+            Id: 'vacaciones', Titulo__c: 'Vacaciones', Tipo_de_actividad__c: 'Vacaciones',
+            Inicio__c: '2026-12-11T06:00:00.000Z', Fin__c: '2026-12-16T06:00:00.000Z',
+            Todo_el_dia__c: true
+        });
+        const element = createElement('c-visit-log-activity-modal', { is: VisitLogActivityModal });
+        element.activityId = 'vacaciones';
+        document.body.appendChild(element);
+        await Promise.resolve();
+        await Promise.resolve();
+        const dates = element.shadowRoot.querySelectorAll('lightning-formatted-date-time');
+        expect(dates).toHaveLength(2);
+        expect(dates[0].value).toBe('2026-12-11T06:00:00.000Z');
+        expect(dates[1].value).toBe('2026-12-16T05:59:59.999Z');
+        expect(element.shadowRoot.textContent).toContain('Todo el día');
+    });
 });

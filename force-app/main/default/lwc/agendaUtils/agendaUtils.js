@@ -1,3 +1,64 @@
+/* eslint-disable @lwc/lwc/no-inner-html -- Parse inert template fragments only; rendering uses Salesforce sanitizing base components. */
+const RICH_TEXT_TAG = /<\/?(?:p|div|span|strong|em|b|i|u|s|br|ul|ol|li|a|blockquote|h[1-6]|pre|code|table|tr|td|th)\b/i;
+
+export function escapeAgendaText(value) {
+    return String(value || '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// Rendering still uses Salesforce's sanitizing base components. This additional
+// filter prevents pasted media, executable content and remote image requests.
+export function sanitizeAgendaText(value) {
+    const original = String(value || '');
+    if (!/<\/?[a-z][^>]*>/i.test(original)) return original;
+    const template = document.createElement('template');
+    template.innerHTML = original;
+    template.content.querySelectorAll('img,svg,video,audio,iframe,object,embed,script,style,link,meta,input,form,button')
+        .forEach(node => node.remove());
+    template.content.querySelectorAll('*').forEach(node => {
+        Array.from(node.attributes).forEach(attribute => {
+            const name = attribute.name.toLowerCase();
+            if (name.startsWith('on') || ['src', 'srcset', 'contenteditable'].includes(name) ||
+                (name === 'href' && !/^(https?:|mailto:|tel:|\/)/i.test(attribute.value.trim()))) {
+                node.removeAttribute(attribute.name);
+            }
+        });
+    });
+    return template.innerHTML;
+}
+
+export function agendaTextToPlain(value) {
+    const original = String(value || '');
+    if (!RICH_TEXT_TAG.test(original)) return original;
+    const template = document.createElement('template');
+    template.innerHTML = sanitizeAgendaText(original)
+        .replace(/<br\s*\/?\s*>/gi, '\n').replace(/<\/(p|div|li|tr|h[1-6]|blockquote)>/gi, '\n');
+    return (template.content.textContent || '').replace(/\u00a0/g, ' ').trim();
+}
+
+export function agendaTextToHtml(value) {
+    const text = String(value || '');
+    return RICH_TEXT_TAG.test(text)
+        ? sanitizeAgendaText(text).replace(/\r?\n/g, '<br>')
+        : escapeAgendaText(text).replace(/\r?\n/g, '<br>');
+}
+
+export function hasAgendaText(value) { return Boolean(agendaTextToPlain(value).trim()); }
+
+export function appendAgendaDictation(before, transcript, maxLength) {
+    if (!RICH_TEXT_TAG.test(String(before || ''))) {
+        return `${before}${before ? ' ' : ''}${transcript}`.slice(0, maxLength);
+    }
+    const prefix = `${before}<p>`;
+    let suffix = '';
+    for (const character of String(transcript || '')) {
+        const escaped = escapeAgendaText(character);
+        if (prefix.length + suffix.length + escaped.length + 4 > maxLength) break;
+        suffix += escaped;
+    }
+    return suffix ? `${prefix}${suffix}</p>` : before;
+}
+
 const MEXICAN_STATES_BY_CODE = {
     AG: 'Aguascalientes',
     BC: 'Baja California',

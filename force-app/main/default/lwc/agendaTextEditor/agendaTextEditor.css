@@ -1,0 +1,23 @@
+:host { display: block; min-width: 0; width: 100%; }
+lightning-input-rich-text {
+    --slds-c-textarea-sizing-min-height: 150px;
+    /* Scope the calendar palette to the editor controls, not the saved text. */
+    --lwc-brandAccessible: #5a3fc0;
+    --lwc-brandAccessibleActive: #4931a5;
+    --lwc-colorTextIconDefault: #5a3fc0;
+    --lwc-colorTextIconDefaultHover: #4931a5;
+    --slds-c-icon-color-foreground-default: #5a3fc0;
+    --slds-c-button-text-color: #5a3fc0;
+    --slds-c-button-text-color-hover: #4931a5;
+    --slds-c-button-text-color-active: #4931a5;
+    --slds-g-color-brand-base-50: #5a3fc0;
+    --slds-g-color-brand-base-40: #4931a5;
+}
+lightning-rich-text-toolbar-button {
+    --slds-c-icon-color-foreground-default: #5a3fc0;
+    --slds-c-button-text-color: #5a3fc0;
+}
+.formatted-text { min-height: 90px; padding: 12px; border: 1px solid #d8dde6;
+    border-radius: 6px; background: #fafbfc; overflow-wrap: anywhere; overflow-x: auto; }
+.editor-error { color: #ba0517; font-size: 12px; margin-top: 5px; }
+@media (max-width: 650px) { .formatted-text { padding: 10px; } }

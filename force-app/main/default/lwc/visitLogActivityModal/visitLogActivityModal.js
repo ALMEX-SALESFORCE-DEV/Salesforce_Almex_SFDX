@@ -1,8 +1,10 @@
 import { LightningElement, api } from 'lwc';
+import userTimeZone from '@salesforce/i18n/timeZone';
 import { getAgendaActivityDetail } from 'c/agendaServices';
 import { resolveMexicanState } from 'c/agendaUtils';
 
 export default class VisitLogActivityModal extends LightningElement {
+    timeZone = userTimeZone;
     @api activityId;
 
     isLoading = true;
@@ -58,6 +60,11 @@ export default class VisitLogActivityModal extends LightningElement {
             activityType: record?.Tipo_de_actividad__c || 'Actividad',
             executiveName: record?.Ejecutivo__c || '',
             dateValue: record?.Fecha__c || '',
+            hasSchedule: Boolean(record?.Inicio__c && record?.Fin__c),
+            startsAt: record?.Inicio__c,
+            endsAt: record?.Todo_el_dia__c && record?.Fin__c
+                ? new Date(new Date(record.Fin__c).getTime() - 1).toISOString() : record?.Fin__c,
+            allDay: record?.Todo_el_dia__c === true,
             relationshipLabel: isClientActivity ? 'Cliente' : 'Prospecto',
             relationshipName: isClientActivity ? clientName : prospectName,
             branchName,
