@@ -2,11 +2,9 @@
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>Justificacion_de_excepcion__c</fullName>
     <description>Conserva la justificación de llamadas que sustituyen visitas y de visitas urgentes.</description>
-    <externalId>false</externalId>
     <label>Justificación de excepción</label>
-    <length>255</length>
-    <required>false</required>
+    <length>32768</length>
     <trackTrending>false</trackTrending>
-    <type>Text</type>
-    <unique>false</unique>
+    <type>LongTextArea</type>
+    <visibleLines>3</visibleLines>
 </CustomField>

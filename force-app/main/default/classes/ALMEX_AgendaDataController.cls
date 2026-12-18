@@ -1,8 +1,21 @@
 public with sharing class ALMEX_AgendaDataController {
 
+    private static Boolean hasAgendaText(String value) {
+        return value != null && !String.isBlank(value.stripHtmlTags().unescapeHtml4().replace('\u00a0', ' '));
+    }
+
+    private static void validateAgendaText(String value) {
+        if (value == null) return;
+        if (value.length() > 32768) {
+            throw new AuraHandledException('El texto y su formato no pueden exceder 32768 caracteres.');
+        }
+        if (Pattern.compile('(?i)<\\s*(img|svg|script|iframe|video|audio|object|embed)\\b').matcher(value).find()) {
+            throw new AuraHandledException('Solo se permite texto con formato, sin imágenes ni archivos incrustados.');
+        }
+    }
+
     // Conservar el control de acceso que ya está desplegado en QA y en la rama remota.
     private static final Set<Id> ACTIVITY_BREAKDOWN_PROFILE_IDS = new Set<Id>{
-        '00eHu000003O3hMIAS', // System Administrator
         '00eV5000004e0QQIAY', // Gerencia y Dirección Comercial
         '00eV5000004eIYbIAM'  // Analista Comercial
     };
@@ -60,7 +73,15 @@ public with sharing class ALMEX_AgendaDataController {
 
     @AuraEnabled(cacheable=true)
     public static Boolean canViewActivityBreakdown() {
-        return ACTIVITY_BREAKDOWN_PROFILE_IDS.contains(UserInfo.getProfileId());
+        return isActivityBreakdownProfile(UserInfo.getProfileId(), UserInfo.getOrganizationId());
+    }
+
+    @TestVisible
+    private static Boolean isActivityBreakdownProfile(Id profileId, Id orgId) {
+        // TEMPORAL SaFo-67: retirar esta excepción de Admin QA antes del commit/push de entrega.
+        // Analista Comercial y Gerencia conservan su acceso en ambos entornos.
+        Boolean temporaryQaAdmin = orgId == '00DWE00000XvZqr2AF' && profileId == '00eHu000003O3hMIAS';
+        return ACTIVITY_BREAKDOWN_PROFILE_IDS.contains(profileId) || temporaryQaAdmin;
     }
 
     @AuraEnabled
@@ -68,35 +89,45 @@ public with sharing class ALMEX_AgendaDataController {
         Date referenceDate = monthDate == null ? Date.today() : monthDate;
         Date firstDayOfMonth = Date.newInstance(referenceDate.year(), referenceDate.month(), 1);
         Date firstDayOfNextMonth = firstDayOfMonth.addMonths(1);
+        return getCalendarActivities(firstDayOfMonth, firstDayOfNextMonth);
+    }
+
+    @AuraEnabled
+    public static List<Actividad_de_Agenda__c> getCalendarActivities(Date rangeStart, Date rangeEnd) {
+        if (rangeStart == null || rangeEnd == null || rangeEnd <= rangeStart || rangeStart.daysBetween(rangeEnd) > 400) {
+            throw new AuraHandledException('El periodo del calendario no es válido.');
+        }
+        Datetime startsBefore = Datetime.newInstance(rangeEnd, Time.newInstance(0, 0, 0, 0));
+        Datetime endsAfter = Datetime.newInstance(rangeStart, Time.newInstance(0, 0, 0, 0));
         User currentUser = getSessionUser();
 
         if (hasManagementAccess(currentUser)) {
             return [
                 SELECT Id, Name, Titulo__c, Tipo_de_actividad__c, Ejecutivo__c,
-                    Fecha__c, Estado__c, Ciudad__c, Prospecto__c,
+                    Fecha__c, Inicio__c, Fin__c, Todo_el_dia__c, Estado__c, Ciudad__c, Prospecto__c,
                     Cliente__c, Cliente__r.Name, Sucursal__c, Sucursal__r.Name,
                     Seguimiento__c, Notas__c, Cuenta_para_frecuencia__c,
                     Justificacion_de_excepcion__c,
                     Estatus__c, Justificacion__c, Actividad_Original__c,
                     Actividad_Original__r.Name
                 FROM Actividad_de_Agenda__c
-                WHERE Fecha__c >= :firstDayOfMonth
-                AND Fecha__c < :firstDayOfNextMonth
+                WHERE ((Inicio__c < :startsBefore AND Fin__c > :endsAfter)
+                    OR ((Inicio__c = null OR Fin__c = null) AND Fecha__c >= :rangeStart AND Fecha__c < :rangeEnd))
                 ORDER BY Fecha__c ASC, CreatedDate ASC
             ];
         }
 
         return [
             SELECT Id, Name, Titulo__c, Tipo_de_actividad__c, Ejecutivo__c,
-                Fecha__c, Estado__c, Ciudad__c, Prospecto__c,
+                Fecha__c, Inicio__c, Fin__c, Todo_el_dia__c, Estado__c, Ciudad__c, Prospecto__c,
                 Cliente__c, Cliente__r.Name, Sucursal__c, Sucursal__r.Name,
                 Seguimiento__c, Notas__c, Cuenta_para_frecuencia__c,
                 Justificacion_de_excepcion__c,
                 Estatus__c, Justificacion__c, Actividad_Original__c,
                 Actividad_Original__r.Name
             FROM Actividad_de_Agenda__c
-            WHERE Fecha__c >= :firstDayOfMonth
-            AND Fecha__c < :firstDayOfNextMonth
+            WHERE ((Inicio__c < :startsBefore AND Fin__c > :endsAfter)
+                OR ((Inicio__c = null OR Fin__c = null) AND Fecha__c >= :rangeStart AND Fecha__c < :rangeEnd))
             AND Ejecutivo__c = :currentUser.Name
             ORDER BY Fecha__c ASC, CreatedDate ASC
         ];
@@ -110,7 +141,7 @@ public with sharing class ALMEX_AgendaDataController {
 
         List<Actividad_de_Agenda__c> activities = [
             SELECT Id, Name, Titulo__c, Tipo_de_actividad__c, Ejecutivo__c,
-                Fecha__c, Estado__c, Ciudad__c, Prospecto__c,
+                Fecha__c, Inicio__c, Fin__c, Todo_el_dia__c, Estado__c, Ciudad__c, Prospecto__c,
                 Cliente__c, Cliente__r.Name, Sucursal__c, Sucursal__r.Name,
                 Seguimiento__c, Notas__c, Cuenta_para_frecuencia__c,
                 Justificacion_de_excepcion__c,
@@ -129,6 +160,35 @@ public with sharing class ALMEX_AgendaDataController {
         }
 
         return activities[0];
+    }
+
+    public class OverdueActivitiesPage {
+        @AuraEnabled public Integer total;
+        @AuraEnabled public List<Actividad_de_Agenda__c> records;
+    }
+
+    @AuraEnabled
+    public static OverdueActivitiesPage getOverdueActivities(Date afterDate, Id afterId) {
+        Id userId = UserInfo.getUserId();
+        Date today = Date.today();
+        OverdueActivitiesPage page = new OverdueActivitiesPage();
+        page.total = [SELECT COUNT() FROM Actividad_de_Agenda__c
+            WHERE OwnerId = :userId AND Estatus__c = 'Programada'
+            AND Fecha__c < :today AND Tipo_de_actividad__c != 'Vacaciones' WITH USER_MODE];
+        String cursor = afterDate == null || afterId == null ? '' :
+            ' AND (Fecha__c > :afterDate OR (Fecha__c = :afterDate AND Id > :afterId))';
+        page.records = Database.queryWithBinds(
+            'SELECT Id, Name, Titulo__c, Tipo_de_actividad__c, Ejecutivo__c, ' +
+            'Fecha__c, Inicio__c, Fin__c, Todo_el_dia__c, Estado__c, Ciudad__c, Prospecto__c, ' +
+            'Cliente__c, Cliente__r.Name, Sucursal__c, Sucursal__r.Name, Seguimiento__c, ' +
+            'Notas__c, Cuenta_para_frecuencia__c, Justificacion_de_excepcion__c, ' +
+            'Estatus__c, Justificacion__c, Actividad_Original__c, Actividad_Original__r.Name ' +
+            'FROM Actividad_de_Agenda__c WHERE OwnerId = :userId AND Estatus__c = \'Programada\' ' +
+            'AND Fecha__c < :today AND Tipo_de_actividad__c != \'Vacaciones\'' + cursor +
+            ' ORDER BY Fecha__c, Id LIMIT 100',
+            new Map<String, Object>{'userId' => userId, 'today' => today,
+                'afterDate' => afterDate, 'afterId' => afterId}, AccessLevel.USER_MODE);
+        return page;
     }
 
     @AuraEnabled
@@ -341,12 +401,62 @@ public with sharing class ALMEX_AgendaDataController {
             null, null, followUp, notes, false, null, null, null, true);
     }
 
+    @AuraEnabled
+    public static Id createActivityWithSchedule(
+        String title, String activityType, Date activityDate, String state, String city,
+        Id prospectId, Id branchId, Boolean followUp, String notes,
+        Boolean countsTowardFrequency, String exceptionJustification,
+        String manualProspectName, Id clientId, Boolean isOtherActivity,
+        String startTime, Date endDate, String endTime, Boolean allDay
+    ) {
+        Boolean isAllDay = allDay == true;
+        if (activityDate == null || endDate == null || endDate < activityDate) {
+            throw new AuraHandledException('La fecha de fin no puede ser anterior al inicio.');
+        }
+        Time startClock;
+        Time endClock;
+        try {
+            startClock = isAllDay ? Time.newInstance(0, 0, 0, 0) : parseScheduleTime(startTime);
+            endClock = isAllDay ? Time.newInstance(0, 0, 0, 0) : parseScheduleTime(endTime);
+        } catch (Exception invalidTime) {
+            throw new AuraHandledException('Indica una hora de inicio y de fin válidas.');
+        }
+        if (startClock == null || endClock == null) {
+            throw new AuraHandledException('Indica una hora de inicio y de fin válidas.');
+        }
+        Datetime startsAt = Datetime.newInstance(activityDate, startClock);
+        // All-day ends are exclusive, matching Microsoft Graph and FullCalendar.
+        Datetime endsAt = Datetime.newInstance(isAllDay ? endDate.addDays(1) : endDate, endClock);
+        if (endsAt <= startsAt) {
+            throw new AuraHandledException('El fin debe ser posterior al inicio.');
+        }
+        Id activityId = isOtherActivity == true
+            ? createOtherActivity(title, activityType, activityDate, followUp, notes)
+            : createActivity(title, activityType, activityDate, state, city,
+                prospectId, branchId, followUp, notes, countsTowardFrequency,
+                exceptionJustification, manualProspectName, clientId);
+        Database.SaveResult saved = Database.update(new Actividad_de_Agenda__c(
+            Id = activityId, Inicio__c = startsAt, Fin__c = endsAt, Todo_el_dia__c = isAllDay
+        ), AccessLevel.USER_MODE);
+        validateSaveResult(saved);
+        return activityId;
+    }
+
+    private static Time parseScheduleTime(String value) {
+        if (String.isBlank(value)) return null;
+        List<String> parts = value.split(':');
+        if (parts.size() < 2) return null;
+        return Time.newInstance(Integer.valueOf(parts[0]), Integer.valueOf(parts[1]), 0, 0);
+    }
+
     private static Id createActivityRecord(
         String title, String activityType, Date activityDate, String state, String city,
         Id prospectId, Id branchId, Boolean followUp, String notes,
         Boolean countsTowardFrequency, String exceptionJustification,
         String manualProspectName, Id clientId, Boolean isOtherActivity
     ) {
+        validateAgendaText(notes);
+        validateAgendaText(exceptionJustification);
         if (String.isBlank(title)) {
             throw new AuraHandledException('El título es obligatorio.');
         }
@@ -416,7 +526,7 @@ public with sharing class ALMEX_AgendaDataController {
 
         if (
             requiresExceptionJustification &&
-            String.isBlank(exceptionJustification)
+            !hasAgendaText(exceptionJustification)
         ) {
             throw new AuraHandledException(
                 'La justificación de la excepción es obligatoria.'
@@ -430,10 +540,10 @@ public with sharing class ALMEX_AgendaDataController {
 
         if (
             normalizedExceptionJustification != null &&
-            normalizedExceptionJustification.length() > 255
+            normalizedExceptionJustification.length() > 32768
         ) {
             throw new AuraHandledException(
-                'La justificación de la excepción no puede exceder 255 caracteres.'
+                'La justificación y su formato no pueden exceder 32768 caracteres.'
             );
         }
 
@@ -540,8 +650,19 @@ public with sharing class ALMEX_AgendaDataController {
         validateActivityAccess(activity);
         validateScheduledActivity(activity);
 
+        if (activity.Tipo_de_actividad__c == 'Vacaciones') {
+            throw new AuraHandledException('Las vacaciones no requieren completarse. Puedes reagendarlas o cancelarlas.');
+        }
+
+        if (activity.Fecha__c == null || activity.Fecha__c > Date.today()) {
+            throw new AuraHandledException(
+                'No puedes completar la actividad hasta la fecha programada.'
+            );
+        }
+
         if (activity.Seguimiento__c == true) {
-            if (String.isBlank(followUpResolution)) {
+            validateAgendaText(followUpResolution);
+            if (!hasAgendaText(followUpResolution)) {
                 throw new AuraHandledException(
                     'El resumen de resolución del seguimiento es obligatorio.'
                 );
@@ -568,6 +689,8 @@ public with sharing class ALMEX_AgendaDataController {
         String notes,
         String exceptionJustification
     ) {
+        validateAgendaText(notes);
+        validateAgendaText(exceptionJustification);
         Actividad_de_Agenda__c activity = getActivityForUpdate(activityId);
 
         validateActivityAccess(activity);
@@ -580,10 +703,10 @@ public with sharing class ALMEX_AgendaDataController {
 
         if (
             normalizedExceptionJustification != null &&
-            normalizedExceptionJustification.length() > 255
+            normalizedExceptionJustification.length() > 32768
         ) {
             throw new AuraHandledException(
-                'La justificación de la excepción no puede exceder 255 caracteres.'
+                'La justificación y su formato no pueden exceder 32768 caracteres.'
             );
         }
 
@@ -622,7 +745,8 @@ public with sharing class ALMEX_AgendaDataController {
         Id activityId,
         String justification
     ) {
-        if (String.isBlank(justification)) {
+        validateAgendaText(justification);
+        if (!hasAgendaText(justification)) {
             throw new AuraHandledException(
                 'La justificación de la cancelación es obligatoria.'
             );
@@ -654,7 +778,8 @@ public with sharing class ALMEX_AgendaDataController {
             throw new AuraHandledException('La nueva fecha es obligatoria.');
         }
 
-        if (String.isBlank(justification)) {
+        validateAgendaText(justification);
+        if (!hasAgendaText(justification)) {
             throw new AuraHandledException(
                 'La justificación de la reagendación es obligatoria.'
             );
@@ -679,6 +804,13 @@ public with sharing class ALMEX_AgendaDataController {
             originalActivity.clone(false, false, false, false);
 
         newActivity.Fecha__c = newDate;
+        if (originalActivity.Inicio__c != null && originalActivity.Fin__c != null) {
+            Integer shiftDays = originalActivity.Fecha__c.daysBetween(newDate);
+            newActivity.Inicio__c = Datetime.newInstance(
+                originalActivity.Inicio__c.date().addDays(shiftDays), originalActivity.Inicio__c.time());
+            newActivity.Fin__c = Datetime.newInstance(
+                originalActivity.Fin__c.date().addDays(shiftDays), originalActivity.Fin__c.time());
+        }
         newActivity.Estatus__c = 'Programada';
         newActivity.Justificacion__c = null;
         newActivity.Actividad_Original__c = originalActivity.Id;
@@ -880,7 +1012,7 @@ public with sharing class ALMEX_AgendaDataController {
         dataBinds.put('queryLimit', safePageSize + 1);
 
         String dataQuery =
-            'SELECT Id, Name, Fecha__c, Titulo__c, Tipo_de_actividad__c, ' +
+            'SELECT Id, Name, Fecha__c, Inicio__c, Fin__c, Todo_el_dia__c, Titulo__c, Tipo_de_actividad__c, ' +
                 'Ejecutivo__c, Prospecto__c, Cliente__c, Cliente__r.Name, Sucursal__c, ' +
                 'Sucursal__r.Name, ' +
                 'Estado__c, Ciudad__c, Seguimiento__c, ' +
@@ -980,7 +1112,7 @@ public with sharing class ALMEX_AgendaDataController {
 
         return [
             SELECT Id, Name, Titulo__c, Tipo_de_actividad__c, Ejecutivo__c,
-                Fecha__c, Estado__c, Ciudad__c, Prospecto__c,
+                Fecha__c, Inicio__c, Fin__c, Todo_el_dia__c, Estado__c, Ciudad__c, Prospecto__c,
                 Cliente__c, Sucursal__c, Seguimiento__c, Notas__c, Estatus__c,
                 Justificacion__c, Cuenta_para_frecuencia__c,
                 Justificacion_de_excepcion__c, Actividad_Original__c

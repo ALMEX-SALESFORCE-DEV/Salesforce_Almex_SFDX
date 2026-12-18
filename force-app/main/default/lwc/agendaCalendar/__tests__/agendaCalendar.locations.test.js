@@ -48,6 +48,9 @@ async function open() {
   await flush();
   el.shadowRoot.querySelector(".new-activity-button").click();
   await flush();
+  const allDay = el.shadowRoot.querySelector('[name="allDay"]');
+  allDay.checked = true;
+  allDay.dispatchEvent(new CustomEvent('change'));
   el.shadowRoot.querySelector('[data-type="prospect"]').click();
   await flush();
   return el;

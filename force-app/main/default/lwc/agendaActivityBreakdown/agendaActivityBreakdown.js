@@ -11,7 +11,8 @@ import {
 import {
     buildExecutivePalette,
     normalizeAgendaSearchText,
-    resolveMexicanState
+    resolveMexicanState,
+    agendaTextToPlain
 } from 'c/agendaUtils';
 import sheetjs from '@salesforce/resourceUrl/sheetjs';
 import { buildActivityExcel, downloadActivityExcel } from './agendaActivityExcel';
@@ -1626,9 +1627,9 @@ export default class AgendaActivityBreakdown extends LightningElement {
             state: resolveMexicanState(record.Estado__c),
             city: record.Ciudad__c || '',
             followUp: record.Seguimiento__c === true,
-            notes: record.Notas__c || '',
+            notes: agendaTextToPlain(record.Notas__c),
             status,
-            justification: record.Justificacion__c || '',
+            justification: agendaTextToPlain(record.Justificacion__c),
             originalActivity:
                 record.Actividad_Original__r?.Name || '',
             statusSymbol: statusPresentation.symbol,

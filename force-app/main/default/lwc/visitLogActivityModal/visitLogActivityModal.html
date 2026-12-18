@@ -58,6 +58,24 @@
                     <input id="visit-log-activity-date" type="date" value={activity.dateValue} readonly>
                 </div>
 
+                <template lwc:if={activity.hasSchedule}>
+                    <div class="activity-field">
+                        <label>Horario ({timeZone})</label>
+                        <template lwc:if={activity.allDay}>
+                            <span>Todo el día ·
+                                <lightning-formatted-date-time value={activity.startsAt} time-zone={timeZone} year="numeric" month="2-digit" day="2-digit"></lightning-formatted-date-time>
+                                — <lightning-formatted-date-time value={activity.endsAt} time-zone={timeZone} year="numeric" month="2-digit" day="2-digit"></lightning-formatted-date-time>
+                            </span>
+                        </template>
+                        <template lwc:else>
+                            <span>
+                                <lightning-formatted-date-time value={activity.startsAt} time-zone={timeZone} year="numeric" month="2-digit" day="2-digit" hour="2-digit" minute="2-digit"></lightning-formatted-date-time>
+                                — <lightning-formatted-date-time value={activity.endsAt} time-zone={timeZone} year="numeric" month="2-digit" day="2-digit" hour="2-digit" minute="2-digit"></lightning-formatted-date-time>
+                            </span>
+                        </template>
+                    </div>
+                </template>
+
                 <div class="activity-field">
                     <label for="visit-log-activity-relationship">{activity.relationshipLabel}</label>
                     <input id="visit-log-activity-relationship" type="text" value={activity.relationshipName} readonly>
@@ -88,18 +106,16 @@
                 <template lwc:if={hasExceptionJustification}>
                     <div class="activity-field activity-field-full call-justification-preview">
                         <label for="visit-log-exception-justification">Justificación</label>
-                        <textarea id="visit-log-exception-justification"
-                            value={activity.exceptionJustification} readonly>
-                        </textarea>
+                        <c-agenda-text-editor id="visit-log-exception-justification" label="Justificación de excepción"
+                            value={activity.exceptionJustification} read-only></c-agenda-text-editor>
                         <small>Información registrada para documentar la excepción de esta actividad.</small>
                     </div>
                 </template>
 
                 <div class="activity-field activity-field-full">
                     <label for="visit-log-activity-notes">Notas</label>
-                    <textarea id="visit-log-activity-notes" value={activity.notes}
-                        placeholder="Sin notas registradas." readonly>
-                    </textarea>
+                    <c-agenda-text-editor id="visit-log-activity-notes" label="Notas" value={activity.notes}
+                        read-only></c-agenda-text-editor>
                 </div>
 
                 <div class="activity-audit-panel">
@@ -130,7 +146,7 @@
                     <template lwc:if={hasRecordJustification}>
                         <div class="activity-audit-item activity-audit-item-full">
                             <span>Justificación</span>
-                            <p>{activity.recordJustification}</p>
+                            <c-agenda-text-editor value={activity.recordJustification} label="Justificación" read-only></c-agenda-text-editor>
                         </div>
                     </template>
                 </div>

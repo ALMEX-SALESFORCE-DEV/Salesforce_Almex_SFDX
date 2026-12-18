@@ -1,10 +1,10 @@
-import createActivityApex from '@salesforce/apex/ALMEX_AgendaDataController.createActivity';
-import createOtherActivityApex from '@salesforce/apex/ALMEX_AgendaDataController.createOtherActivity';
+import createActivityApex from '@salesforce/apex/ALMEX_AgendaDataController.createActivityWithSchedule';
 import completeActivityApex from '@salesforce/apex/ALMEX_AgendaDataController.completeActivity';
 import updateActivityDetailsApex from '@salesforce/apex/ALMEX_AgendaDataController.updateActivityDetails';
 import cancelActivityApex from '@salesforce/apex/ALMEX_AgendaDataController.cancelActivity';
 import rescheduleActivityApex from '@salesforce/apex/ALMEX_AgendaDataController.rescheduleActivity';
 import getCurrentUserActivitiesApex from '@salesforce/apex/ALMEX_AgendaDataController.getCurrentUserActivities';
+import getCalendarActivitiesApex from '@salesforce/apex/ALMEX_AgendaDataController.getCalendarActivities';
 import getActivityDetailApex from '@salesforce/apex/ALMEX_AgendaDataController.getActivityDetail';
 import getManagementActivitiesApex from '@salesforce/apex/ALMEX_AgendaDataController.getManagementActivities';
 import getAlmexSupplyAgreementsApex from '@salesforce/apex/ALMEX_AgendaDataController.getAlmexSupplyAgreements';
@@ -37,13 +37,9 @@ function normalizeActivityRecord(record) {
 
 export function createAgendaActivity(formData) {
     if (formData.isOtherActivity) {
-        return runApex(createOtherActivityApex, {
-            title: formData.title,
-            activityType: formData.activityType,
-            activityDate: formData.date,
-            followUp: Boolean(formData.followUp),
-            notes: String(formData.notes || '').trim() || null
-        });
+        formData = { ...formData, clientId: null, branchId: null, prospectId: null,
+            state: null, city: null, manualProspectName: null, countsTowardFrequency: false,
+            exceptionJustification: null };
     }
     const manualBranchName = formData.clientId && !formData.branchId
         ? String(formData.manualBranchName || '').replace(/[\r\n]+/g, ' ').trim()
@@ -59,6 +55,11 @@ export function createAgendaActivity(formData) {
         title: formData.title,
         activityType: formData.activityType,
         activityDate: formData.date,
+        startTime: formData.startTime || null,
+        endDate: formData.endDate || formData.date,
+        endTime: formData.endTime || null,
+        allDay: Boolean(formData.allDay),
+        isOtherActivity: Boolean(formData.isOtherActivity),
         state: formData.state || null,
         city: formData.city || null,
         prospectId: formData.prospectId || null,
@@ -115,10 +116,10 @@ export function rescheduleAgendaActivity(
     });
 }
 
-export async function getAgendaActivities(monthDate) {
+export async function getAgendaActivities(monthDate, range) {
     const activities = await runApex(
-        getCurrentUserActivitiesApex,
-        { monthDate }
+        range ? getCalendarActivitiesApex : getCurrentUserActivitiesApex,
+        range ? { rangeStart: range.start, rangeEnd: range.end } : { monthDate }
     );
 
     return (activities || []).map(normalizeActivityRecord);

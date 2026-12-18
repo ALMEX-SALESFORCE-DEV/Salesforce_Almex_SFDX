@@ -638,19 +638,23 @@
 
 .activities-table-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 24px;
-    padding: 24px;
-    background: #ffffff;
+    min-height: 80px;
+    gap: 14px;
+    padding: 16px 24px;
+    background: #fff;
+    border-bottom: 1px solid #e5e7eb;
+    font-family: "Segoe UI", Arial, sans-serif;
 }
 
 .activities-table-heading-block {
     min-width: 0;
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 24px;
 }
 
 .activities-table-heading {
@@ -661,15 +665,14 @@
 }
 
 .activities-table-heading-icon {
-    width: 46px;
-    height: 46px;
-    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
     display: flex;
     align-items: center;
     justify-content: center;
     background: #2e844a;
-    border-radius: 10px;
-    box-shadow: 0 4px 10px rgba(46, 132, 74, 0.28);
+    border-radius: 13px;
 }
 
 .activities-table-heading-copy {
@@ -677,18 +680,23 @@
 }
 
 .activities-table-heading-copy h2 {
-    margin: 0;
+    margin: 0 0 4px;
     color: #181818;
-    font-size: 18px;
+    font-size: 21px;
     font-weight: 700;
-    line-height: 1.3;
+    letter-spacing: -.5px;
+    line-height: 1.35;
 }
 
 .activities-table-heading-copy p {
     margin: 0;
     color: #444444;
-    font-size: 13px;
-    line-height: 1.4;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+@media (max-width: 800px) {
+    .activities-table-heading-copy h2 { font-size: 18px; }
 }
 
 .activities-table-heading-subtitle {
@@ -696,70 +704,54 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 6px 8px;
-    margin-top: 4px;
 }
 
 .demonstration-badge {
-    display: inline-flex;
-    align-items: center;
-    min-height: 22px;
-    padding: 2px 9px;
-    color: #2e844a;
-    background: #ffffff;
-    border: 1px solid #91d7a8;
+    padding: 2px 8px;
+    color: #19552d;
+    background: #e7f6ec;
     border-radius: 999px;
     font-size: 11px;
     font-weight: 600;
-    line-height: 1.35;
-    white-space: nowrap;
 }
 
 .breakdown-section-selector {
-    width: clamp(320px, 32vw, 440px);
+    display: inline-flex;
     max-width: 100%;
-    display: grid;
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.35fr);
-    align-items: stretch;
-    border: 1px solid #c9c7c5;
-    border-radius: 5px;
-    overflow: hidden;
+    gap: 2px;
+    padding: 4px;
+    background: #edf4ef;
+    border-radius: 10px;
 }
 
 .breakdown-section-button {
-    min-width: 0;
-    min-height: 44px;
-    padding: 8px 10px;
+    flex: 1 1 auto;
+    min-height: 32px;
+    min-width: 112px;
+    padding: 0 22px;
     border: 0;
-    border-right: 1px solid #c9c7c5;
-    background: #ffffff;
-    color: #181818;
+    border-radius: 7px;
+    background: transparent;
+    color: #476052;
     font-family: inherit;
     font-size: 12px;
     font-weight: 600;
-    line-height: 1.35;
-    white-space: normal;
-    overflow-wrap: normal;
-    text-wrap: balance;
     cursor: pointer;
-    transition: background-color 120ms ease, color 120ms ease;
-}
-
-.breakdown-section-button:last-child {
-    border-right: 0;
 }
 
 .breakdown-section-button:focus-visible {
-    outline: 2px solid #19552d;
-    outline-offset: -3px;
+    outline: 2px solid #22733d;
+    outline-offset: -2px;
 }
 
 .breakdown-section-button:hover:not(.is-active) {
-    background: #f0f8f3;
+    background: #f6fbf7;
 }
 
 .breakdown-section-button.is-active {
-    background: #2e844a;
-    color: #ffffff;
+    background: #fff;
+    color: #22733d;
+    box-shadow: 0 1px 4px #163e2321;
 }
 
 /* =========================================================
@@ -1574,7 +1566,11 @@
     .activities-table-header {
         flex-direction: column;
         align-items: stretch;
+        padding: 12px;
     }
+
+    .breakdown-section-selector { width: 100%; }
+    .breakdown-section-button { min-width: 0; padding: 6px 10px; }
 
     .activities-table-header-actions {
         justify-content: space-between;
@@ -1587,16 +1583,6 @@
 
 }
 
-@media (max-width: 700px) {
-    .activities-table-header {
-        align-items: flex-start;
-    }
-
-    .activities-table-header-actions {
-        flex: 0 0 auto;
-    }
-
-}
 
 @media (max-width: 1300px) {
     .filters-primary {
@@ -1627,11 +1613,6 @@
 }
 
 @media (max-width: 520px) {
-    .breakdown-section-button {
-        min-height: 48px;
-        padding: 8px;
-        font-size: 11px;
-    }
 
     .table-filters {
         margin: 12px;
