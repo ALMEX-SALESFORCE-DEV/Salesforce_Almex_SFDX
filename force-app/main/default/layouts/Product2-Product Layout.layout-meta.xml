@@ -71,6 +71,10 @@
                 <behavior>Edit</behavior>
                 <field>SG_A_US_MT__c</field>
             </layoutItems>
+            <layoutItems>
+                <behavior>Edit</behavior>
+                <field>Familia_de_correo__c</field>
+            </layoutItems>
         </layoutColumns>
         <layoutColumns>
             <layoutItems>

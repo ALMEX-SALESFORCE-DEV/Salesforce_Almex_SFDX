@@ -2,6 +2,31 @@
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <apiVersion>64.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
+    <decisions>
+        <name>El_AS_de_origen_tiene_volumen_restante</name>
+        <label>¿El AS de origen tiene volumen restante?</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Actualizar_volumen_planificado</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Resultado predeterminado</defaultConnectorLabel>
+        <rules>
+            <name>No</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Obtener_Cantidad_AS_Desde_Renovacion.Cantidad_vendida__c</leftValueReference>
+                <operator>GreaterThanOrEqualTo</operator>
+                <rightValue>
+                    <elementReference>Obtener_Cantidad_AS_Desde_Renovacion.Volumen_total__c</elementReference>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Actualizar_volumen_planificado_Consumido</targetReference>
+            </connector>
+            <label>No</label>
+        </rules>
+    </decisions>
     <description>Flujo que actualiza el volumen del acuerdo renovado tomando en cuenta el volumen del acuerdo origen y restandole la cantidad vendida.</description>
     <environments>Default</environments>
     <formulas>
@@ -31,6 +56,27 @@
         </value>
     </processMetadataValues>
     <processType>AutoLaunchedFlow</processType>
+    <recordLookups>
+        <name>Obtener_Cantidad_AS_Desde_Renovacion</name>
+        <label>Obtener_Cantidad_AS_Desde_Renovacion</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>El_AS_de_origen_tiene_volumen_restante</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>$Record.RenewedFromAgreementId</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>SalesAgreement</object>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
     <recordUpdates>
         <name>Actualizar_volumen_planificado</name>
         <label>Actualizar volumen planificado</label>
@@ -52,11 +98,24 @@
         </inputAssignments>
         <inputReference>$Record.SalesAgreementProducts</inputReference>
     </recordUpdates>
+    <recordUpdates>
+        <name>Actualizar_volumen_planificado_Consumido</name>
+        <label>Actualizar volumen planificado_Consumido</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <inputAssignments>
+            <field>InitialPlannedQtyValue</field>
+            <value>
+                <numberValue>1.0</numberValue>
+            </value>
+        </inputAssignments>
+        <inputReference>$Record.SalesAgreementProducts</inputReference>
+    </recordUpdates>
     <start>
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Actualizar_volumen_planificado</targetReference>
+            <targetReference>Obtener_Cantidad_AS_Desde_Renovacion</targetReference>
         </connector>
         <filterLogic>and</filterLogic>
         <filters>

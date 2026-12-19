@@ -2,5 +2,5 @@
 <CustomTab xmlns="http://soap.sforce.com/2006/04/metadata">
     <label>Control Interno</label>
     <lwcComponent>controlInterno</lwcComponent>
-    <motif>Custom57: Building</motif>
+    <motif>Custom57: Building Block</motif>
 </CustomTab>

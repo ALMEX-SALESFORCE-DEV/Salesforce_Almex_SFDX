@@ -26,6 +26,11 @@
         <sharedToType>User</sharedToType>
     </folderShares>
     <folderShares>
+        <accessLevel>Manage</accessLevel>
+        <sharedTo>santiago.rodriguez@almidones.com.mx</sharedTo>
+        <sharedToType>User</sharedToType>
+    </folderShares>
+    <folderShares>
         <accessLevel>EditAllContents</accessLevel>
         <sharedTo>yuli.becerra@almidones.com.mx</sharedTo>
         <sharedToType>User</sharedToType>

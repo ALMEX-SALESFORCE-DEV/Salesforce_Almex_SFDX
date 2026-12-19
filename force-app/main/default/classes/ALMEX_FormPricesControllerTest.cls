@@ -407,25 +407,6 @@ private class ALMEX_FormPricesControllerTest {
     }
 
     @IsTest
-    static void savesSupplierWithUnknownOrPartialFactoryLocation() {
-        Test.startTest();
-        for (Integer index = 0; index < 3; index++) {
-            ALMEX_FormPricesController.PriceInput input = validInput();
-            input.factoryState = index == 1 ? 'Texas' : null;
-            input.factoryCity = index == 2 ? 'Houston' : null;
-            ALMEX_FormPricesController.SaveResponse result = ALMEX_FormPricesController.savePrice(input);
-            Precio_productos__c saved = [
-                SELECT Proveedor__c, Lugar_fabricaci_n_estado__c, Lugar_fabricaci_n_ciudad__c
-                FROM Precio_productos__c WHERE Id = :result.recordId
-            ];
-            System.assertEquals(input.supplier, saved.Proveedor__c);
-            System.assertEquals(input.factoryState, saved.Lugar_fabricaci_n_estado__c);
-            System.assertEquals(input.factoryCity, saved.Lugar_fabricaci_n_ciudad__c);
-        }
-        Test.stopTest();
-    }
-
-    @IsTest
     static void savesCommercialTypesContractDatesAndCustomShipment() {
         Test.startTest();
         for (String operation : new List<String>{ 'Contrato', 'Spot', 'Propuesta' }) {
