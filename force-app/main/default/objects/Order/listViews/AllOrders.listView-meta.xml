@@ -16,15 +16,5 @@
     <columns>ORDERS.CREATED_DATE</columns>
     <columns>ORDERS.LAST_UPDATE</columns>
     <filterScope>Everything</filterScope>
-    <filters>
-        <field>ORDERS.STATUS</field>
-        <operation>equals</operation>
-        <value>Cerrado</value>
-    </filters>
-    <filters>
-        <field>ORDERS.STATUS</field>
-        <operation>equals</operation>
-        <value>Cerrado</value>
-    </filters>
     <label>Todos los pedidos</label>
 </ListView>

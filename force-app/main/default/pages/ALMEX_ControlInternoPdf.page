@@ -1,5 +1,4 @@
-<apex:page
-    controller="ALMEX_ControlInternoPdfController"
+<apex:page controller="ALMEX_ControlInternoPdfController"
     renderAs="pdf"
     readOnly="true"
     showHeader="false"

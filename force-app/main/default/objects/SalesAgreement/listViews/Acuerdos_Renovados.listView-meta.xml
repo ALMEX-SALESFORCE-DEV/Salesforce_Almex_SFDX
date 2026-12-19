@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ListView xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Acuerdos_Renovados</fullName>
+    <columns>Owner</columns>
+    <columns>Name</columns>
+    <columns>Account</columns>
+    <columns>Status</columns>
+    <columns>StartDate</columns>
+    <columns>EndDate</columns>
+    <filterScope>Everything</filterScope>
+    <filters>
+        <field>RenewedFromAgreement</field>
+        <operation>notEqual</operation>
+    </filters>
+    <label>Acuerdos Renovados</label>
+</ListView>
